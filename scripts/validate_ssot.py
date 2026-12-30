@@ -112,20 +112,33 @@ class Validator:
                 self.fail(f"{path}: {instance} > maximum {schema['maximum']}")
 
     def check_samples(self):
-        mapping = {
-            "skill_phase1_slash.json": "skill_data_asset.schema.json",
-            "boss_phase1_dummy_slam.json": "boss_attack_spec.schema.json",
-        }
-        for sample_name, schema_name in mapping.items():
-            sample_path = SAMPLES_DIR / sample_name
-            if not sample_path.exists():
-                self.fail(f"Missing sample file: {sample_path}")
-                continue
+        json_files = sorted(
+            p for p in (ROOT / "data").rglob("*.json")
+            if SCHEMAS_DIR not in p.parents and not p.name.endswith(".schema.json")
+        )
+        if not json_files:
+            self.fail("No JSON data files discovered under data/")
+            return
+        seen_ids = set()
+        for sample_path in json_files:
+            rel = sample_path.relative_to(ROOT).as_posix()
             data = json.loads(sample_path.read_text(encoding="utf-8"))
+            if "SkillId" in data:
+                schema_name = "skill_data_asset.schema.json"
+                key_id = ("SkillId", data["SkillId"])
+            elif "AttackId" in data:
+                schema_name = "boss_attack_spec.schema.json"
+                key_id = ("AttackId", data["AttackId"])
+            else:
+                self.fail(f"{rel}: missing SkillId or AttackId discriminator")
+                continue
+            if key_id in seen_ids:
+                self.fail(f"{rel}: duplicate {key_id[0]}='{key_id[1]}'")
+            seen_ids.add(key_id)
             before = len(self.failures)
-            self.validate_node(data, self.schemas[schema_name], schema_name, sample_name)
+            self.validate_node(data, self.schemas[schema_name], schema_name, rel)
             if len(self.failures) == before:
-                self.ok(f"JSON Schema PASS: {sample_name} <-> {schema_name}")
+                self.ok(f"JSON Schema PASS: {rel} <-> {schema_name}")
 
     def check_cpp_contract_parity(self):
         core_types = (SOURCE_DIR / "ProtoCore/Public/ProtoCoreTypes.h").read_text(encoding="utf-8")

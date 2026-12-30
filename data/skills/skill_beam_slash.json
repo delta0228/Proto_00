@@ -1,0 +1,49 @@
+{
+  "SkillId": "SKILL_OVA_BEAM_SLASH",
+  "DisplayName": "Beam Saber Slash",
+  "HitboxSpec": {
+    "Shape": "Cone",
+    "DamageCategory": "Strike",
+    "TargetingPlane": "CursorPlane",
+    "RadiusCm": 185.0,
+    "InnerRadiusCm": 0.0,
+    "LengthCm": 0.0,
+    "WidthCm": 0.0,
+    "HalfAngleDeg": 60.0,
+    "OffsetCm": { "X": 45.0, "Y": 0.0, "Z": 0.0 },
+    "CollisionChannel": "ECC_EnemyTarget"
+  },
+  "BaseAttackTimeScale": 1.0,
+  "UseAttackSpeedScaling": true,
+  "InputBufferSec": 0.2,
+  "CancelPriority": 1,
+  "WindupSec": 0.18,
+  "ActiveSec": 0.08,
+  "RecoverySec": 0.22,
+  "ManaCost": 6.0,
+  "SpiritReservation": 0.0,
+  "BaseCritChance": 0.08,
+  "BaseCritMultiplier": 2.0,
+  "PoiseDamage": 18.0,
+  "DamageType": "Physical",
+  "WeaponSwapSec": 0.0,
+  "HitstopSec": 0.03,
+  "CameraShakeDurationSec": 0.14,
+  "CameraShakeAmplitudeCm": 3.5,
+  "StatModifiers": [
+    {
+      "StatTag": "Damage.Physical",
+      "Operation": "Base",
+      "Value": 38.0,
+      "ConversionTargetTag": ""
+    },
+    {
+      "StatTag": "Damage.Lightning",
+      "Operation": "Conversion",
+      "Value": 0.25,
+      "ConversionTargetTag": "Damage.Lightning"
+    }
+  ],
+  "NiagaraVfxAsset": "/Game/VFX/NS_OVA_BeamSlash",
+  "FmodEventAsset": "event:/Combat/Player/BeamSaber_Slash"
+}
