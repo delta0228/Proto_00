@@ -16,6 +16,7 @@ public class ProtoUI : ModuleRules
 			"Slate",
 			"SlateCore",
 			"UMG",
+			"GameplayAbilities",
 			"ProtoCore",
 			"ProtoCombat"
 		});
