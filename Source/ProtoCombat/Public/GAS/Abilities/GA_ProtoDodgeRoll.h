@@ -33,6 +33,19 @@ public:
 		bool bReplicateEndAbility,
 		bool bWasCancelled) override;
 
+	/**
+	 * Phase 2 stat-scaled Dodge Roll formula (EXECUTION_PLAN.md 1.2):
+	 * D = floor((4.6 + A) * sqrt(M) * 10) / 10 (m -> cm), T = 1.15 / (sqrt(M * R) * S).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Movement")
+	static void ComputeScaledDodgeMetrics(
+		float MoveSpeedMultiplierM,
+		float DodgeSpeedMultiplierR,
+		float ActionSpeedMultiplierS,
+		float AdditionalDistMetersA,
+		float& OutDistanceCm,
+		float& OutDurationSec);
+
 private:
 	void OnEvadeWindowExpired();
 	void OnDodgeDurationFinished();

@@ -13,6 +13,7 @@ class UCameraComponent;
 class UProtoCameraRigComponent;
 class UProtoAimTargetingComponent;
 class UProtoCharacterMovementComponent;
+class UProtoPoiseComponent;
 class UGameplayAbility;
 
 /**
@@ -41,9 +42,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Aim")
 	UProtoAimTargetingComponent* GetAimTargetingComponent() const { return AimTargetingComponent; }
 
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
+	UProtoPoiseComponent* GetPoiseComponent() const { return PoiseComponent; }
+
 	/** Handles damage notification (triggers 3.0s HeavyStun if hit during Sprint). */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
 	void NotifyServerDamageTaken(EProtoDamageCategory DamageCategory);
+
+	/** Phase 2/3 5-second rolling Death Recap log. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat|Recap")
+	void RecordDamageLog(const FProtoDamageLogEntry& Entry);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat|Recap")
+	void GetRecentDeathRecap(TArray<FProtoDamageLogEntry>& OutEntries, float WindowSec = 5.0f) const;
+
+	/** Server-authoritative death & checkpoint respawn loop (EXECUTION_PLAN.md 2.2). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
+	void HandleServerDeath();
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
+	bool IsDead() const { return bIsDead; }
 
 protected:
 	void InitializeAbilityActorInfo();
@@ -61,9 +79,21 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Aim")
 	TObjectPtr<UProtoAimTargetingComponent> AimTargetingComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Combat")
+	TObjectPtr<UProtoPoiseComponent> PoiseComponent;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|GAS")
 	TArray<TSubclassOf<UGameplayAbility>> DefaultPhase1Abilities;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Combat")
+	float RespawnDelaySec = 3.0f;
+
 private:
+	void OnRespawnTimerExpired();
+
+	TArray<FProtoDamageLogEntry> DamageRecapLog;
+	FTimerHandle RespawnTimerHandle;
+	FVector InitialSpawnLocation = FVector::ZeroVector;
+	bool bIsDead = false;
 	bool bDefaultAbilitiesGranted = false;
 };

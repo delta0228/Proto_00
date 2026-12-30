@@ -236,3 +236,36 @@ struct PROTOCORE_API FProtoTelemetrySnapshot
 	UPROPERTY(BlueprintReadOnly, Category = "Telemetry")
 	float PingMs = 0.0f;
 };
+
+/**
+ * Phase 2/3 Death Recap entry (5-second rolling damage log before death).
+ */
+USTRUCT(BlueprintType)
+struct PROTOCORE_API FProtoDamageLogEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	double TimestampSec = 0.0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	FString SourceName;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	FName AttackId = NAME_None;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	EProtoDamageType PrimaryType = EProtoDamageType::Physical;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	float DamageToES = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	float DamageToHP = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	bool bWasCrit = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat|Recap")
+	bool bWasEvaded = false;
+};

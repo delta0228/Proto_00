@@ -81,6 +81,38 @@ public:
 	FGameplayAttributeData Armour;
 	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, Armour)
 
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Defense", ReplicatedUsing = OnRep_LightningResist)
+	FGameplayAttributeData LightningResist;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, LightningResist)
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Defense", ReplicatedUsing = OnRep_ColdResist)
+	FGameplayAttributeData ColdResist;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, ColdResist)
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Defense", ReplicatedUsing = OnRep_FireResist)
+	FGameplayAttributeData FireResist;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, FireResist)
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Defense", ReplicatedUsing = OnRep_ChaosResist)
+	FGameplayAttributeData ChaosResist;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, ChaosResist)
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Combat", ReplicatedUsing = OnRep_CritChance)
+	FGameplayAttributeData CritChance;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, CritChance)
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Combat", ReplicatedUsing = OnRep_CritMultiplier)
+	FGameplayAttributeData CritMultiplier;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, CritMultiplier)
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Movement", ReplicatedUsing = OnRep_DodgeSpeedBonus)
+	FGameplayAttributeData DodgeSpeedBonus;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, DodgeSpeedBonus)
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Movement", ReplicatedUsing = OnRep_DodgeAddDistM)
+	FGameplayAttributeData DodgeAddDistM;
+	PROTO_ATTRIBUTE_ACCESSORS(UProtoAttributeSet, DodgeAddDistM)
+
 protected:
 	UFUNCTION() void OnRep_Health(const FGameplayAttributeData& OldValue);
 	UFUNCTION() void OnRep_MaxHealth(const FGameplayAttributeData& OldValue);
@@ -95,4 +127,12 @@ protected:
 	UFUNCTION() void OnRep_Poise(const FGameplayAttributeData& OldValue);
 	UFUNCTION() void OnRep_MaxPoise(const FGameplayAttributeData& OldValue);
 	UFUNCTION() void OnRep_Armour(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_LightningResist(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_ColdResist(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_FireResist(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_ChaosResist(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_CritChance(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_CritMultiplier(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_DodgeSpeedBonus(const FGameplayAttributeData& OldValue);
+	UFUNCTION() void OnRep_DodgeAddDistM(const FGameplayAttributeData& OldValue);
 };

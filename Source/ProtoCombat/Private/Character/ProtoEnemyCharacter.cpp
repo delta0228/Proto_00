@@ -1,6 +1,7 @@
 // Copyright Proto_00. All Rights Reserved.
 
 #include "Character/ProtoEnemyCharacter.h"
+#include "Combat/ProtoPoiseComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "Game/ProtoGameStateBase.h"
@@ -29,6 +30,9 @@ AProtoEnemyCharacter::AProtoEnemyCharacter()
 	AbilitySystemComponent->SetReplicationMode(EGameplayEffectReplicationMode::Minimal);
 
 	AttributeSet = CreateDefaultSubobject<UProtoAttributeSet>(TEXT("AttributeSet"));
+
+	PoiseComponent = CreateDefaultSubobject<UProtoPoiseComponent>(TEXT("PoiseComponent"));
+	PoiseComponent->EntityTier = EProtoPoiseEntityTier::Normal;
 }
 
 UAbilitySystemComponent* AProtoEnemyCharacter::GetAbilitySystemComponent() const

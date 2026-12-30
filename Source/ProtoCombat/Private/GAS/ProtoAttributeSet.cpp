@@ -20,6 +20,14 @@ UProtoAttributeSet::UProtoAttributeSet()
 	InitMaxPoise(100.0f);
 	InitPoise(0.0f);
 	InitArmour(0.0f);
+	InitLightningResist(0.0f);
+	InitColdResist(0.0f);
+	InitFireResist(0.0f);
+	InitChaosResist(0.0f);
+	InitCritChance(0.05f);
+	InitCritMultiplier(2.0f);
+	InitDodgeSpeedBonus(0.0f);
+	InitDodgeAddDistM(0.0f);
 }
 
 void UProtoAttributeSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -39,6 +47,14 @@ void UProtoAttributeSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, Poise, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, MaxPoise, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, Armour, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, LightningResist, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, ColdResist, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, FireResist, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, ChaosResist, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, CritChance, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, CritMultiplier, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, DodgeSpeedBonus, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UProtoAttributeSet, DodgeAddDistM, COND_None, REPNOTIFY_Always);
 }
 
 void UProtoAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
@@ -68,6 +84,15 @@ void UProtoAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute,
 	else if (Attribute == GetAttackSpeedAttribute())
 	{
 		NewValue = FMath::Max(NewValue, 0.1f);
+	}
+	else if (Attribute == GetLightningResistAttribute() || Attribute == GetColdResistAttribute()
+		|| Attribute == GetFireResistAttribute() || Attribute == GetChaosResistAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, -1.0f, 0.90f);
+	}
+	else if (Attribute == GetCritChanceAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 0.05f, 1.0f);
 	}
 }
 
@@ -102,3 +127,11 @@ void UProtoAttributeSet::OnRep_AttackSpeed(const FGameplayAttributeData& OldValu
 void UProtoAttributeSet::OnRep_Poise(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, Poise, OldValue); }
 void UProtoAttributeSet::OnRep_MaxPoise(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, MaxPoise, OldValue); }
 void UProtoAttributeSet::OnRep_Armour(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, Armour, OldValue); }
+void UProtoAttributeSet::OnRep_LightningResist(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, LightningResist, OldValue); }
+void UProtoAttributeSet::OnRep_ColdResist(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, ColdResist, OldValue); }
+void UProtoAttributeSet::OnRep_FireResist(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, FireResist, OldValue); }
+void UProtoAttributeSet::OnRep_ChaosResist(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, ChaosResist, OldValue); }
+void UProtoAttributeSet::OnRep_CritChance(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, CritChance, OldValue); }
+void UProtoAttributeSet::OnRep_CritMultiplier(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, CritMultiplier, OldValue); }
+void UProtoAttributeSet::OnRep_DodgeSpeedBonus(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, DodgeSpeedBonus, OldValue); }
+void UProtoAttributeSet::OnRep_DodgeAddDistM(const FGameplayAttributeData& OldValue) { GAMEPLAYATTRIBUTE_REPNOTIFY(UProtoAttributeSet, DodgeAddDistM, OldValue); }

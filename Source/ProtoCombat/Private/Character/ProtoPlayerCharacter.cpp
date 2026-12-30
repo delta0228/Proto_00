@@ -5,11 +5,16 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/ProtoCameraRigComponent.h"
 #include "Character/ProtoPlayerState.h"
+#include "Combat/ProtoPoiseComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GAS/Abilities/GA_ProtoDodgeRoll.h"
+#include "GAS/Abilities/GA_ProtoPrimaryAttack.h"
 #include "GAS/Abilities/GA_ProtoSprint.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
+#include "GAS/ProtoAttributeSet.h"
+#include "TimerManager.h"
 #include "Movement/ProtoCharacterMovementComponent.h"
 #include "ProtoCoreTypes.h"
 #include "ProtoGameplayTags.h"
@@ -45,8 +50,12 @@ AProtoPlayerCharacter::AProtoPlayerCharacter(const FObjectInitializer& ObjectIni
 
 	AimTargetingComponent = CreateDefaultSubobject<UProtoAimTargetingComponent>(TEXT("AimTargetingComponent"));
 
+	PoiseComponent = CreateDefaultSubobject<UProtoPoiseComponent>(TEXT("PoiseComponent"));
+	PoiseComponent->EntityTier = EProtoPoiseEntityTier::Player;
+
 	DefaultPhase1Abilities.Add(UGA_ProtoDodgeRoll::StaticClass());
 	DefaultPhase1Abilities.Add(UGA_ProtoSprint::StaticClass());
+	DefaultPhase1Abilities.Add(UGA_ProtoPrimaryAttack::StaticClass());
 }
 
 UAbilitySystemComponent* AProtoPlayerCharacter::GetAbilitySystemComponent() const
@@ -66,6 +75,7 @@ UProtoCharacterMovementComponent* AProtoPlayerCharacter::GetProtoMovementCompone
 void AProtoPlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	InitialSpawnLocation = GetActorLocation();
 	InitializeAbilityActorInfo();
 	GrantDefaultPhase1Abilities();
 }
@@ -151,6 +161,75 @@ void AProtoPlayerCharacter::NotifyServerDamageTaken(EProtoDamageCategory DamageC
 					break;
 				}
 			}
+		}
+	}
+}
+
+void AProtoPlayerCharacter::RecordDamageLog(const FProtoDamageLogEntry& Entry)
+{
+	DamageRecapLog.Add(Entry);
+	// Keep compact rolling buffer (last 32 events)
+	if (DamageRecapLog.Num() > 32)
+	{
+		DamageRecapLog.RemoveAt(0, DamageRecapLog.Num() - 32);
+	}
+}
+
+void AProtoPlayerCharacter::GetRecentDeathRecap(TArray<FProtoDamageLogEntry>& OutEntries, float WindowSec) const
+{
+	OutEntries.Reset();
+	const double NowSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	for (const FProtoDamageLogEntry& Entry : DamageRecapLog)
+	{
+		if ((NowSec - Entry.TimestampSec) <= static_cast<double>(WindowSec) || NowSec <= 0.0)
+		{
+			OutEntries.Add(Entry);
+		}
+	}
+}
+
+void AProtoPlayerCharacter::HandleServerDeath()
+{
+	if (!HasAuthority() || bIsDead)
+	{
+		return;
+	}
+
+	bIsDead = true;
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->AddLooseGameplayTag(ProtoGameplayTags::State_Combat_Dead);
+		ASC->CancelAllAbilities();
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(
+			RespawnTimerHandle,
+			this,
+			&AProtoPlayerCharacter::OnRespawnTimerExpired,
+			FMath::Max(RespawnDelaySec, 0.5f),
+			false);
+	}
+}
+
+void AProtoPlayerCharacter::OnRespawnTimerExpired()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	bIsDead = false;
+	SetActorLocation(InitialSpawnLocation, false, nullptr, ETeleportType::TeleportPhysics);
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->RemoveLooseGameplayTag(ProtoGameplayTags::State_Combat_Dead);
+		if (UProtoAttributeSet* Attrs = const_cast<UProtoAttributeSet*>(ASC->GetSet<UProtoAttributeSet>()))
+		{
+			Attrs->SetHealth(Attrs->GetMaxHealth());
+			Attrs->SetEnergyShield(Attrs->GetMaxEnergyShield());
+			Attrs->SetMana(Attrs->GetMaxMana());
 		}
 	}
 }

@@ -9,6 +9,7 @@
 
 class UProtoAbilitySystemComponent;
 class UProtoAttributeSet;
+class UProtoPoiseComponent;
 
 /**
  * Server-Authoritative Enemy Character (ARCHITECTURE.md Section 2).
@@ -32,12 +33,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Enemy")
 	bool IsSmallEnemy() const { return bIsSmallEnemy; }
 
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
+	UProtoPoiseComponent* GetPoiseComponent() const { return PoiseComponent; }
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|GAS")
 	TObjectPtr<UProtoAbilitySystemComponent> AbilitySystemComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|GAS")
 	TObjectPtr<UProtoAttributeSet> AttributeSet;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Combat")
+	TObjectPtr<UProtoPoiseComponent> PoiseComponent;
 
 	/** True for Phase 1 small enemy dummy (ObjectType = ECC_SmallEnemy). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Enemy")

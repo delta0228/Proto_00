@@ -1,0 +1,203 @@
+// Copyright Proto_00. All Rights Reserved.
+
+#include "Misc/AutomationTest.h"
+#include "Combat/ProtoDamageExecution.h"
+#include "Combat/ProtoHitboxLibrary.h"
+#include "Combat/ProtoPoiseComponent.h"
+#include "Data/ProtoSkillDataAsset.h"
+#include "GAS/Abilities/GA_ProtoDodgeRoll.h"
+#include "GAS/Abilities/GA_ProtoPrimaryAttack.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoPhase2DamagePipelineTest,
+	"Proto_00.Phase2.EightStageDamagePipeline",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoPhase2DamagePipelineTest::RunTest(const FString& Parameters)
+{
+	// Deterministic 8-stage test:
+	// Stage 1: (80 + 20) * 1.0 = 100 Phys
+	// Stage 2: ConvPhysToLight=0.6, ConvPhysToFire=0.6 (sum 1.2 -> normalized to 0.5 / 0.5 -> 50 Light, 50 Fire, 0 Phys)
+	// Stage 3: Increased +50% -> 75 Light, 75 Fire
+	// Stage 4: More [0.2, 0.25] -> * 1.2 * 1.25 = * 1.5 -> 112.5 Light, 112.5 Fire
+	// Stage 6: Crit (roll 0.01 < 0.25, 2.0x) -> 225 Light, 225 Fire
+	// Stage 7: LightResist=0.50 -> 112.5; FireResist=0.90 capped at 0.75 -> 56.25; Total = 168.75
+	// Stage 8: ES=100 -> DamageToES=100, DamageToHP=68.75
+	FProtoDamageEvalInput In;
+	In.WeaponBaseDamage = 80.0f;
+	In.FlatPhysical = 20.0f;
+	In.DamageEffectiveness = 1.0f;
+	In.ConvPhysToLight = 0.6f;
+	In.ConvPhysToFire = 0.6f;
+	In.SumIncreased = 0.5f;
+	In.MoreMultipliers = { 0.20f, 0.25f };
+	In.CritChance = 0.25f;
+	In.CritMultiplier = 2.0f;
+	In.CritRoll = 0.01f;
+	In.TargetLightResist = 0.50f;
+	In.TargetFireResist = 0.90f; // Must clamp to TargetMaxResistCap (0.75)
+	In.TargetMaxResistCap = 0.75f;
+	In.TargetCurrentES = 100.0f;
+	In.TargetCurrentHP = 200.0f;
+
+	const FProtoDamageEvalResult Out = UProtoDamageExecution::EvaluateEightStageDamage(In);
+	TestTrue(TEXT("Crit triggered"), Out.bWasCrit);
+	TestFalse(TEXT("Not evaded"), Out.bWasEvaded);
+	TestTrue(TEXT("Normalized Phys == 0"), FMath::IsNearlyEqual(Out.PostMitPhysical, 0.0f, 0.01f));
+	TestTrue(TEXT("Light == 112.5"), FMath::IsNearlyEqual(Out.PostMitLightning, 112.5f, 0.01f));
+	TestTrue(TEXT("Fire == 56.25 (75% cap)"), FMath::IsNearlyEqual(Out.PostMitFire, 56.25f, 0.01f));
+	TestTrue(TEXT("Total == 168.75 (<0.01% error)"), FMath::IsNearlyEqual(Out.TotalFinalDamage, 168.75f, 0.01f));
+	TestTrue(TEXT("ES absorbs 100"), FMath::IsNearlyEqual(Out.DamageToES, 100.0f, 0.01f));
+	TestTrue(TEXT("HP absorbs 68.75"), FMath::IsNearlyEqual(Out.DamageToHP, 68.75f, 0.01f));
+
+	// Stage 5 Evade test: Strike evaded == 0, Slam NOT evaded
+	FProtoDamageEvalInput EvadeIn = In;
+	EvadeIn.bTargetEvading = true;
+	EvadeIn.DamageCategory = EProtoDamageCategory::Strike;
+	const FProtoDamageEvalResult EvadeOut = UProtoDamageExecution::EvaluateEightStageDamage(EvadeIn);
+	TestTrue(TEXT("Strike evaded"), EvadeOut.bWasEvaded);
+	TestEqual(TEXT("Evaded damage == 0"), EvadeOut.TotalFinalDamage, 0.0f);
+
+	EvadeIn.DamageCategory = EProtoDamageCategory::Slam;
+	const FProtoDamageEvalResult SlamOut = UProtoDamageExecution::EvaluateEightStageDamage(EvadeIn);
+	TestFalse(TEXT("Slam NOT evaded"), SlamOut.bWasEvaded);
+	TestTrue(TEXT("Slam deals full damage"), SlamOut.TotalFinalDamage > 160.0f);
+
+	// Stage 7 Armour DR = A / (A + 10D) max 0.90
+	FProtoDamageEvalInput ArmIn;
+	ArmIn.WeaponBaseDamage = 100.0f;
+	ArmIn.TargetArmour = 1000.0f; // 1000 / (1000 + 1000) = 50% DR -> 50 dmg
+	ArmIn.CritRoll = 1.0f;
+	const FProtoDamageEvalResult ArmOut = UProtoDamageExecution::EvaluateEightStageDamage(ArmIn);
+	TestTrue(TEXT("Armour 1000 vs 100 Phys -> 50 dmg"), FMath::IsNearlyEqual(ArmOut.PostMitPhysical, 50.0f, 0.01f));
+	// Pure Phys Melee poise bonus = 1.5 * 1.5 = 2.25x
+	TestTrue(TEXT("Phys+Melee Poise == 2.25x (112.5)"), FMath::IsNearlyEqual(ArmOut.ComputedPoiseBuildup, 112.5f, 0.01f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoPhase2PoiseAndBossCapsTest,
+	"Proto_00.Phase2.PoiseHeavyStunAndBossCaps",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoPhase2PoiseAndBossCapsTest::RunTest(const FString& Parameters)
+{
+	UProtoPoiseComponent* BossPoise = NewObject<UProtoPoiseComponent>(GetTransientPackage());
+	BossPoise->EntityTier = EProtoPoiseEntityTier::Boss;
+	BossPoise->BaseHeavyStunThreshold = 100.0f;
+
+	// Light Stun < 15% ignored
+	TestFalse(TEXT("LightStun <15% ignored"), BossPoise->TryApplyLightStun(0.14f, 0.0f));
+	TestTrue(TEXT("LightStun >=15% triggers"), BossPoise->TryApplyLightStun(0.25f, 0.10f));
+
+	// Boss Primed threshold = 70%
+	TestFalse(TEXT("69% not primed"), BossPoise->AddHeavyStunBuildup(69.0f));
+	TestFalse(TEXT("IsPrimed false at 69%"), BossPoise->IsPrimed());
+	TestFalse(TEXT("71% primed"), BossPoise->AddHeavyStunBuildup(2.0f));
+	TestTrue(TEXT("IsPrimed true at 71%"), BossPoise->IsPrimed());
+
+	// Trigger Boss 6.0s HeavyStun -> ends -> +500% threshold surge (600.0) -> decays over 16.5s back to 100.0
+	TestTrue(TEXT("100% triggers HeavyStun"), BossPoise->AddHeavyStunBuildup(30.0f));
+	TestTrue(TEXT("Boss is HeavyStunned"), BossPoise->IsHeavyStunned());
+
+	BossPoise->SimulateStep(5.9f);
+	TestTrue(TEXT("Boss still HeavyStunned at 5.9s"), BossPoise->IsHeavyStunned());
+	BossPoise->SimulateStep(0.2f);
+	TestFalse(TEXT("Boss HeavyStun expired after 6.0s"), BossPoise->IsHeavyStunned());
+	TestTrue(TEXT("Surge threshold == 600 (+500%)"), FMath::IsNearlyEqual(BossPoise->GetEffectiveHeavyStunThreshold(), 600.0f, 1.0f));
+
+	BossPoise->SimulateStep(16.5f);
+	TestTrue(TEXT("Threshold returns to 100 after 16.5s"), FMath::IsNearlyEqual(BossPoise->GetEffectiveHeavyStunThreshold(), 100.0f, 0.5f));
+
+	// Boss Freeze max 3 consumes (4.0s active + 14.0s recovery)
+	for (int32 i = 0; i < 3; ++i)
+	{
+		TestTrue(TEXT("Boss Freeze consume succeeds"), BossPoise->TryTriggerFreeze());
+		BossPoise->SimulateStep(4.1f);  // expire freeze
+		BossPoise->SimulateStep(14.1f); // expire recovery
+	}
+	TestEqual(TEXT("Boss Freeze consumes == 3"), BossPoise->GetBossFreezeConsumes(), 3);
+	TestFalse(TEXT("4th Boss Freeze blocked"), BossPoise->TryTriggerFreeze());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoPhase2HitboxBoundaryTest,
+	"Proto_00.Phase2.HitboxSingleSourceBoundary",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoPhase2HitboxBoundaryTest::RunTest(const FString& Parameters)
+{
+	const FVector Origin(0.0, 0.0, 0.0);
+	const FVector Fwd(1.0, 0.0, 0.0);
+
+	// 1. Circle R=300: +295 inside (hit), +305 outside (miss)
+	FProtoHitboxSpec Circle;
+	Circle.Shape = EProtoHitboxShape::Circle;
+	Circle.RadiusCm = 300.0f;
+	TestTrue(TEXT("Circle 5cm inside hits"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Circle, FVector(295.0, 0.0, 0.0)));
+	TestFalse(TEXT("Circle 5cm outside misses"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Circle, FVector(305.0, 0.0, 0.0)));
+
+	// 2. DonutRing Inner=150 Outer=320
+	FProtoHitboxSpec Donut;
+	Donut.Shape = EProtoHitboxShape::DonutRing;
+	Donut.InnerRadiusCm = 150.0f;
+	Donut.RadiusCm = 320.0f;
+	TestFalse(TEXT("Donut inner safe zone misses"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Donut, FVector(145.0, 0.0, 0.0)));
+	TestTrue(TEXT("Donut ring band hits"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Donut, FVector(155.0, 0.0, 0.0)));
+	TestTrue(TEXT("Donut outer inside hits"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Donut, FVector(315.0, 0.0, 0.0)));
+	TestFalse(TEXT("Donut outer outside misses"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Donut, FVector(325.0, 0.0, 0.0)));
+
+	// 3. Cone R=250 HalfAngle=45 deg
+	FProtoHitboxSpec Cone;
+	Cone.Shape = EProtoHitboxShape::Cone;
+	Cone.RadiusCm = 250.0f;
+	Cone.HalfAngleDeg = 45.0f;
+	TestTrue(TEXT("Cone center hits"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Cone, FVector(200.0, 50.0, 0.0)));
+	TestFalse(TEXT("Cone 60deg outside misses"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Cone, FVector(100.0, 200.0, 0.0)));
+
+	// 4. LineBox L=400 W=120
+	FProtoHitboxSpec Box;
+	Box.Shape = EProtoHitboxShape::LineBox;
+	Box.LengthCm = 400.0f;
+	Box.WidthCm = 120.0f;
+	TestTrue(TEXT("LineBox 5cm inside hits"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Box, FVector(395.0, 55.0, 0.0)));
+	TestFalse(TEXT("LineBox 5cm past width misses"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Box, FVector(200.0, 65.0, 0.0)));
+	TestFalse(TEXT("LineBox 5cm past length misses"), UProtoHitboxLibrary::EvaluatePointInHitbox(Origin, Fwd, Box, FVector(405.0, 0.0, 0.0)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoPhase2SkillScalingAndDodgeFormulaTest,
+	"Proto_00.Phase2.SkillAttackSpeedScalingAndDodgeFormula",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoPhase2SkillScalingAndDodgeFormulaTest::RunTest(const FString& Parameters)
+{
+	UProtoSkillDataAsset* Skill = NewObject<UProtoSkillDataAsset>(GetTransientPackage());
+	Skill->WindupSec = 0.30f;
+	Skill->ActiveSec = 0.15f;
+	Skill->RecoverySec = 0.45f;
+	Skill->BaseAttackTimeScale = 1.0f;
+
+	float W = 0.0f, A = 0.0f, R = 0.0f;
+	UGA_ProtoPrimaryAttack::ComputeScaledSkillTimings(Skill, 1.5f, W, A, R); // +50% AttackSpeed -> 1 / 1.5
+	TestTrue(TEXT("Windup scaled by 1/1.5 (0.20s)"), FMath::IsNearlyEqual(W, 0.20f, 0.001f));
+	TestTrue(TEXT("Active scaled by 1/1.5 (0.10s)"), FMath::IsNearlyEqual(A, 0.10f, 0.001f));
+	TestTrue(TEXT("Recovery scaled by 1/1.5 (0.30s)"), FMath::IsNearlyEqual(R, 0.30f, 0.001f));
+
+	float DistCm = 0.0f, DurSec = 0.0f;
+	UGA_ProtoDodgeRoll::ComputeScaledDodgeMetrics(1.0f, 1.0f, 1.0f, 0.0f, DistCm, DurSec);
+	TestTrue(TEXT("Baseline Dodge D=460cm"), FMath::IsNearlyEqual(DistCm, 460.0f, 0.01f));
+	TestTrue(TEXT("Baseline Dodge T=1.15s"), FMath::IsNearlyEqual(DurSec, 1.15f, 0.001f));
+
+	// M=1.21 (sqrt=1.1), R=1.0, S=1.0, A=0.4 -> floor((5.0*1.1)*10)/10 = 5.5m (550cm), T = 1.15/1.1 = 1.04545s
+	UGA_ProtoDodgeRoll::ComputeScaledDodgeMetrics(1.21f, 1.0f, 1.0f, 0.4f, DistCm, DurSec);
+	TestTrue(TEXT("Scaled Dodge D=550cm"), FMath::IsNearlyEqual(DistCm, 550.0f, 0.01f));
+	TestTrue(TEXT("Scaled Dodge T=1.045s"), FMath::IsNearlyEqual(DurSec, 1.15f / 1.1f, 0.002f));
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
