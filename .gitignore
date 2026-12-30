@@ -8,6 +8,8 @@ Saved/
 .vscode/
 .idea/
 *.sln
+*.slnx
+.vsconfig
 *.vcxproj
 *.vcxproj.*
 *.opensdf

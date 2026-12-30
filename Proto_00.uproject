@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "Proto_00 — Isometric Dark Fantasy ARPG (UE 5.9 + Listen Server + GAS)",
+	"Description": "Proto_00 — Isometric 80s-90s Sci-Fi Military Mecha OVA ARPG (UE 5.9 + Listen Server + GAS)",
 	"Modules": [
 		{
 			"Name": "ProtoCore",
@@ -85,6 +85,14 @@
 		},
 		{
 			"Name": "SignificanceManager",
+			"Enabled": true
+		},
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		},
+		{
+			"Name": "EditorScriptingUtilities",
 			"Enabled": true
 		}
 	]

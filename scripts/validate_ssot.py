@@ -6,7 +6,7 @@ Validates:
   2. 1:1 C++ USTRUCT/UENUM/UDataAsset contract parity with JSON schemas
   3. ADR forbidden tech scan across Source/ and Config/
   4. Config/DefaultEngine.ini custom collision channels (P1-05) & rendering locks
-  5. Mathematical invariants: Camera TargetOffset (-57,-57,0) & Dodge Roll integral (460 cm)
+  5. Mathematical invariants: Camera TargetOffset (-71,-71,0) at Arm 2250cm / FOV 45deg & Dodge Roll integral (460 cm)
 """
 
 import json
@@ -199,20 +199,20 @@ class Validator:
         self.ok("ADR Forbidden Tech Scan PASS (0 violations) & DefaultEngine.ini locks verified")
 
     def check_math_invariants(self):
-        # 1. Camera frustum & TargetOffset(-57, -57, 0)
-        d = 1600.0
+        # 1. Camera frustum & TargetOffset(-71, -71, 0) for 8-9 head anime scale (~10.6% height)
+        d = 2250.0
         pitch_rad = math.radians(52.0)
-        fov_h_rad = math.radians(50.0)
+        fov_h_rad = math.radians(45.0)
         fov_v_rad = 2.0 * math.atan(math.tan(fov_h_rad / 2.0) / (16.0 / 9.0))
         width_cm = 2.0 * d * math.tan(fov_h_rad / 2.0)
         height_cm = 2.0 * d * math.tan(fov_v_rad / 2.0)
         char_proj_pct = (180.0 * math.cos(pitch_rad)) / height_cm * 100.0
-        offset_horiz_cm = math.hypot(57.0, 57.0)
+        offset_horiz_cm = math.hypot(71.0, 71.0)
         offset_screen_pct = (offset_horiz_cm * math.sin(pitch_rad)) / height_cm * 100.0
 
-        assert abs(math.degrees(fov_v_rad) - 29.39) < 0.05
-        assert abs(char_proj_pct - 13.20) < 0.1
-        assert abs(offset_screen_pct - 7.56) < 0.1
+        assert abs(math.degrees(fov_v_rad) - 26.23) < 0.05
+        assert abs(char_proj_pct - 10.57) < 0.1
+        assert abs(offset_screen_pct - 7.55) < 0.1
         self.ok(
             f"Camera Math PASS: FOV_v={math.degrees(fov_v_rad):.2f} deg, "
             f"CrossSection={width_cm/100:.2f}x{height_cm/100:.2f}m, "

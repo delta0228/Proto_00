@@ -14,9 +14,17 @@ AProtoCombatGameMode::AProtoCombatGameMode()
 	PlayerControllerClass = AProtoPlayerController::StaticClass();
 	PlayerStateClass = AProtoPlayerState::StaticClass();
 	GameStateClass = AProtoGameStateBase::StaticClass();
+}
 
-	if (UClass* ProtoHudClass = FSoftClassPath(TEXT("/Script/ProtoUI.ProtoHUD")).TryLoadClass<AHUD>())
+void AProtoCombatGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	if (!HUDClass || HUDClass == AHUD::StaticClass())
 	{
-		HUDClass = ProtoHudClass;
+		if (UClass* ProtoHudClass = FSoftClassPath(TEXT("/Script/ProtoUI.ProtoHUD")).TryLoadClass<AHUD>())
+		{
+			HUDClass = ProtoHudClass;
+		}
 	}
 }

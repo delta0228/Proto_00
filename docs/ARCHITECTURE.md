@@ -11,14 +11,14 @@
 | **`ProtoWorldGen`** | 16×16 A* + 8방위 Tile Key + ISM + Super Tile(16~24 m) 조립 규칙, 2D NavMesh + 3D `ProjectileMovement`(중력 0.3~0.5) 지원 |
 | **`ProtoUI`** | 스크린 투영 Slate/UMG 풀링(체력바 최대 40슬롯), Niagara GPU 스프라이트 데미지 숫자 연동 (`WidgetComponent` 사용 금지) |
 
-- **Blueprint / 에셋 조립 영역**: `UDataAsset`, `AnimBlueprint`, `Niagara VFX`, `UMG` 레이아웃, `Material` (`M_Master_Env`, `MPC_Occlusion`), `StateTree`.
+- **Blueprint / 에셋 조립 영역**: `UDataAsset`, `AnimBlueprint`, `Niagara VFX`, `UMG` 레이아웃, `Material` (`M_Master_Env`, `M_PP_OVA_AnalogAnime`, `MPC_Occlusion`), `StateTree`.
 
 ## 2. 핵심 클래스 소유권 매트릭스
 | 클래스 | 권한 / 존재 위치 | 핵심 역할 및 스펙 |
 | :--- | :--- | :--- |
 | **`AProtoPlayerController`** | **Local Only** | 입력 수집, 입력 버퍼(0.20s), 3단계 고저차 조준 레이캐스트, `F1` 텔레메트리 토글 |
 | **`AProtoPlayerState`** | Replicated (Server Auth) | **ASC 소유 (`Mixed` 복제 모드)**, 어트리뷰트·스탯·Spirit(100+장비) 관리 |
-| **`AProtoPlayerCharacter`** | Server Auth + Client Predict | 캡슐 38×180 cm, `UProtoCharacterMovementComponent`(400 cm/s, Dodge Roll, Sprint), 카메라 리그(Pitch -52°, Yaw 45°, FOV_h 50°, Arm 1600 cm, `TargetOffset(-57,-57,0)`) |
+| **`AProtoPlayerCharacter`** | Server Auth + Client Predict | 캡슐 38×180 cm (8~9등신), `UProtoCharacterMovementComponent`(400 cm/s, Dodge Roll, Sprint), 카메라 리그(Pitch -52°, Yaw 45°, FOV_h 45°, Arm 2250 cm, `TargetOffset(-71,-71,0)`) |
 | **`AProtoEnemyCharacter`** | Server Auth | **ASC 소유 (`Minimal` 복제 모드)**, `NetCullDistance = 3500 cm`, UE5 StateTree 구동, Significance Manager(>2500 cm 시 0.25~0.50s 감속 + URO) |
 | **`UCombatTokenSubsystem`** | **Server Only** | 동시 근접 공격 슬롯 최대 **4개**, 원거리 최대 **3개** 관리 (정예 2슬롯 소모, 보스 면제), 260~420 cm 궤도 RVO 선회, **2.5초 자동 반납** |
 
@@ -39,7 +39,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **병렬 AI 작업** | 다중 AI 에이전트 | `Source/` C++ 코드, `data/` JSON 스키마·원본 데이터, 자동 검증 스크립트, `docs/` | **병렬 실행** | 파일당 쓰기 오너 1개, SSoT 계약 준수 |
 | **직렬 UE5 조립** | 단일 통합 담당 | `.uasset`, `.umap` (`UDataAsset`, `AnimBP`, `Material`, `StateTree`, `UMG`, 레벨) | **직렬 (단일 오너 잠금)** | 바이너리 병합 불가 → 순차 조립만 허용 |
-| **사람 최종 검수** | PD / 디렉터 | -52° 조명·가독성(바닥 명도 15~35%, Clear Radius 300 cm), 리깅·클리핑(`spine_01`), 타격감·재미 | Phase 게이트 검수 | 수치 자동 검증 외 감각 요소 직접 승인 |
+| **사람 최종 검수** | PD / 디렉터 | -52° 80~90년대 SF OVA 셀·윤곽선·가독성(바닥 명도 20~35%, Clear Radius 300 cm, 8~9등신 스케일), 리깅·클리핑(`spine_01`), 타격감·재미 | Phase 게이트 검수 | 수치 자동 검증 외 감각 요소 직접 승인 |
 
 ## 5. 3단계 로드맵 통합 게이트
 - **Phase 1 (2~3주)**: 멀티 · GAS · 조작 그레이박스 (`docs/PHASE1_TASKS.md`)

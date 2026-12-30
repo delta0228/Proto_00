@@ -17,4 +17,6 @@ class PROTOCOMBAT_API AProtoCombatGameMode : public AGameModeBase
 
 public:
 	AProtoCombatGameMode();
+
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 };

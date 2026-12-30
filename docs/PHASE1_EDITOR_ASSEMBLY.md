@@ -18,13 +18,14 @@ UE 5.9 에디터 상단 메뉴 **Tools → Execute Python Script**에서 `script
 자동 생성 항목:
 - `/Game/Materials/Occlusion/MPC_Occlusion` (`PlayerWorldPos`, `CameraWorldPos`)
 - `/Game/Input/` (`IA_Move`, `IA_DodgeSprint`, `IA_ToggleTelemetry`, `IMC_ProtoDefault`)
-- `/Game/Maps/L_Phase1_Greybox` (`400×400 cm` 바닥 4×4, `50 cm` 외곽 돌출 벽, `150 cm` 남쪽 분리 난간, 경사로, 가림 벽체, ADR 조명·수동 노출·`Bloom 0.25`·`Motion Blur 0`)
-- `-52° / 45° / FOV 50° / Arm 1600 cm / TargetOffset(-57,-57,0)` 검증 스크린샷 자동 캡처 (`Saved/Screenshots/Phase1_Greybox_52deg.png`)
+- `/Game/Materials/OVA/` (`M_PP_OVA_AnalogAnime` 포스트프로세스 잉크 외곽선·3단 셀·35mm 필름 그레인, 격납고/기체/경고색 베이스 머티리얼)
+- `/Game/Maps/L_Phase1_Greybox` (`400×400 cm` 건메탈 격납고 바닥 4×4, `50 cm` 외곽 돌출 격벽+경고 스트라이프, `150 cm` 남쪽 분리 난간, 경사로, 가림 벽체, `180 cm` 8.5등신 모빌아머 더미 & 드론 3기, ADR 하드 조명·수동 노출·`Bloom 0.25`·`Motion Blur 0`)
+- `-52° / 45° / FOV 45° / Arm 2250 cm / TargetOffset(-71,-71,0)` 검증 스크린샷 자동 캡처 (`Saved/Screenshots/Phase1_Greybox_52deg.png`)
 
 ## 3. 직렬 수동 마무리 3단계 (`.uasset` 단일 오너)
 
 1. **`IMC_ProtoDefault` WASD 축 바인딩:**
-   - `IA_Move`에 `W(+Y)`, `S(-Y Negate)`, `D(+X Swizzle)`, `A(-X Swizzle+Negate)` 매핑.
+   - `IA_Move`에 `W(+Y Swizzle)`, `S(-Y Swizzle+Negate)`, `D(+X)`, `A(-X Negate)` 매핑 (`ProtoPlayerController::HandleMoveInput`의 `MoveAxis.Y = 화면 상/하`, `MoveAxis.X = 화면 좌/우`와 1:1 일치).
 2. **`M_Master_OcclusionDither` 머티리얼 (`P1-08`):**
    - `Blend Mode = Masked`, `MPC_Occlusion.PlayerWorldPos` / `CameraWorldPos` → 카메라-플레이어 선분 거리 계산 → `SphereMask (Radius = 140 cm)` → `DitherTemporalAA` → `Opacity Mask`.
    - `Occlusion_TestWall` 메쉬에 적용하고 `ECC_CameraOcclusion` 응답을 `Block`으로 설정.

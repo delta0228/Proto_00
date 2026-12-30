@@ -1,4 +1,4 @@
-# Proto_00 — 쿼터뷰 다크 판타지 ARPG (UE5 + Listen Server + GAS)
+# Proto_00 — 쿼터뷰 80~90년대 SF 밀리터리 메카 OVA ARPG (UE5 + Listen Server + GAS)
 
 `docs/MASTER_SPEC.md`(SSOT Technical Blueprint)를 단일 진실 원천으로 삼는 **Proto_00** 개발 패키지입니다.
 폐기된 대안(Unity, 4단계 로드맵, Motion Matching, Behavior Tree, Mass Entity, Software Lumen, `WidgetComponent`)은 모두 제거되었으며, 확정 단일 스펙만 수록되어 있습니다.

@@ -30,14 +30,14 @@ namespace ProtoADR
 	inline constexpr float FloorSkirtCm = 25.0f;
 	inline constexpr float SouthWallRailHeightCm = 150.0f;
 
-	// Fixed Isometric Camera Rig
+	// Fixed Isometric Camera Rig (8-9 head anime scale ~10.6% height, telephoto FOV 45 deg)
 	inline constexpr float CameraPitchDeg = -52.0f;
 	inline constexpr float CameraYawDeg = 45.0f;
-	inline constexpr float CameraFovHorizontalDeg = 50.0f;
-	inline constexpr float CameraArmLengthCm = 1600.0f;
+	inline constexpr float CameraFovHorizontalDeg = 45.0f;
+	inline constexpr float CameraArmLengthCm = 2250.0f;
 	inline constexpr float CameraLagSpeed = 12.0f;
 	inline constexpr float CameraLagMaxDistCm = 120.0f;
-	inline const FVector CameraTargetOffsetCm = FVector(-57.0, -57.0, 0.0);
+	inline const FVector CameraTargetOffsetCm = FVector(-71.0, -71.0, 0.0);
 	inline constexpr float MaxAllowedAspectRatio = 21.0f / 9.0f;
 
 	// Occlusion

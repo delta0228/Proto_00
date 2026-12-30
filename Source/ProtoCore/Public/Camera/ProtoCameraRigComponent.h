@@ -15,9 +15,9 @@ class UMaterialParameterCollection;
  * P1-03 & P1-08 Fixed Isometric Camera Rig + Occlusion Driver.
  *
  * ADR Locked Parameters:
- * - Perspective, Pitch = -52.0 deg, Yaw = 45.0 deg, FOV_h = 50.0 deg
- * - TargetArmLength = 1600 cm, CameraLagSpeed = 12.0, CameraLagMaxDistance = 120 cm
- * - TargetOffset = (-57, -57, 0) cm relative to capsule center (Z = 90 cm)
+ * - Perspective, Pitch = -52.0 deg, Yaw = 45.0 deg, FOV_h = 45.0 deg
+ * - TargetArmLength = 2250 cm, CameraLagSpeed = 12.0, CameraLagMaxDistance = 120 cm
+ * - TargetOffset = (-71, -71, 0) cm relative to capsule center (Z = 90 cm)
  * - Aspect Ratio: Maintain Y-Axis FOV (21:9 horizontal expansion; 32:9+ forced 21:9 letterbox)
  * - Occlusion: 0.05s SphereTrace (radius 70 cm, ECC_CameraOcclusion), MPC_Occlusion update
  */

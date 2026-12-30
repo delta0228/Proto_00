@@ -38,7 +38,8 @@ void UProtoTelemetrySubsystem::Tick(float DeltaTime)
 
 	FTextureMemoryStats MemStats;
 	RHIGetTextureMemoryStats(MemStats);
-	LatestSnapshot.VramMb = static_cast<float>(MemStats.AllocatedMemorySize) / (1024.0f * 1024.0f);
+	const uint64 TotalAllocatedTextureBytes = MemStats.StreamingMemorySize + MemStats.NonStreamingMemorySize;
+	LatestSnapshot.VramMb = static_cast<float>(TotalAllocatedTextureBytes) / (1024.0f * 1024.0f);
 
 	UWorld* World = GetWorld();
 	if (!World)
