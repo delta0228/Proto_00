@@ -1,12 +1,18 @@
 // Copyright Proto_00. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "Boss/ProtoBossCharacter.h"
+#include "Character/ProtoEnemyCharacter.h"
+#include "Character/ProtoPlayerCharacter.h"
 #include "Combat/ProtoDamageExecution.h"
 #include "Combat/ProtoHitboxLibrary.h"
 #include "Combat/ProtoPoiseComponent.h"
 #include "Data/ProtoSkillDataAsset.h"
+#include "Engine/World.h"
 #include "GAS/Abilities/GA_ProtoDodgeRoll.h"
 #include "GAS/Abilities/GA_ProtoPrimaryAttack.h"
+#include "GAS/ProtoAttributeSet.h"
+#include "ProtoGameplayTags.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -197,6 +203,85 @@ bool FProtoPhase2SkillScalingAndDodgeFormulaTest::RunTest(const FString& Paramet
 	UGA_ProtoDodgeRoll::ComputeScaledDodgeMetrics(1.21f, 1.0f, 1.0f, 0.4f, DistCm, DurSec);
 	TestTrue(TEXT("Scaled Dodge D=550cm"), FMath::IsNearlyEqual(DistCm, 550.0f, 0.01f));
 	TestTrue(TEXT("Scaled Dodge T=1.045s"), FMath::IsNearlyEqual(DurSec, 1.15f / 1.1f, 0.002f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoPhase2LiveCombatIntegrationTest,
+	"Proto_00.Phase2.LiveGasExecCalcEnemyDeathBossAttackAndCapsuleHitbox",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoPhase2LiveCombatIntegrationTest::RunTest(const FString& Parameters)
+{
+	// 1. Capsule-aware Hitbox verification: 450 cm Boss (Radius=95 cm) at X=240 cm MUST be hit by 160 cm Cone slash
+	FProtoHitboxSpec SlashCone;
+	SlashCone.Shape = EProtoHitboxShape::Cone;
+	SlashCone.RadiusCm = 160.0f;
+	SlashCone.HalfAngleDeg = 55.0f;
+	TestFalse(TEXT("Center-point only misses Boss at 240cm"),
+		UProtoHitboxLibrary::EvaluatePointInHitbox(FVector::ZeroVector, FVector::ForwardVector, SlashCone, FVector(240.0, 0.0, 0.0)));
+	TestTrue(TEXT("Capsule-aware hitbox hits 95cm-radius Boss at 240cm"),
+		UProtoHitboxLibrary::EvaluateCapsuleInHitbox(FVector::ZeroVector, FVector::ForwardVector, SlashCone, FVector(240.0, 0.0, 0.0), 95.0f, 225.0f));
+	TestFalse(TEXT("Capsule-aware hitbox misses 95cm-radius Boss at 270cm (>255cm)"),
+		UProtoHitboxLibrary::EvaluateCapsuleInHitbox(FVector::ZeroVector, FVector::ForwardVector, SlashCone, FVector(270.0, 0.0, 0.0), 95.0f, 225.0f));
+
+	// 2. Live UWorld GAS ExecCalc (UGE_ProtoDamage) -> Enemy Death & Boss Phase 2 + Autonomous Attack Start
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false, FName(TEXT("ProtoLiveCombatWorld")));
+	TestNotNull(TEXT("Live combat test world created"), TestWorld);
+	if (!TestWorld)
+	{
+		return false;
+	}
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	AProtoEnemyCharacter* Enemy = TestWorld->SpawnActor<AProtoEnemyCharacter>(FVector(200.0, 0.0, 100.0), FRotator::ZeroRotator);
+	AProtoBossCharacter* Boss = TestWorld->SpawnActor<AProtoBossCharacter>(FVector(600.0, 0.0, 230.0), FRotator::ZeroRotator);
+	AProtoPlayerCharacter* Player = TestWorld->SpawnActor<AProtoPlayerCharacter>(FVector(0.0, 0.0, 100.0), FRotator::ZeroRotator);
+	TestNotNull(TEXT("Enemy spawned"), Enemy);
+	TestNotNull(TEXT("Boss spawned"), Boss);
+	TestNotNull(TEXT("Player spawned"), Player);
+
+	if (Enemy && Boss && Player)
+	{
+		Enemy->DispatchBeginPlay();
+		Boss->DispatchBeginPlay();
+		Player->DispatchBeginPlay();
+
+		// Apply lethal damage strictly through GAS UGE_ProtoDamage -> UProtoDamageExecution
+		FProtoDamageApplyParams LethalParams;
+		LethalParams.PhysicalDamage = 500.0f;
+		LethalParams.DamageCategory = EProtoDamageCategory::Strike;
+		LethalParams.InstigatorActor = Player;
+		TestTrue(TEXT("GAS ExecCalc applied to Enemy"),
+			UProtoDamageExecution::ApplyDamageEffect(nullptr, Enemy->GetAbilitySystemComponent(), LethalParams));
+		TestTrue(TEXT("Enemy died via PostGameplayEffectExecute"), Enemy->IsDead());
+		TestTrue(TEXT("Dead enemy has replicated State.Combat.Dead tag"),
+			Enemy->GetAbilitySystemComponent()->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Dead));
+
+		// Apply >50% damage to Boss via GAS ExecCalc -> Phase 2 + Destructible Parts + HeavyStun CC block -> Post-Stun Attack Start
+		FProtoDamageApplyParams BossHitParams;
+		BossHitParams.PhysicalDamage = 1500.0f;
+		BossHitParams.DamageCategory = EProtoDamageCategory::Strike;
+		BossHitParams.InstigatorActor = Player;
+		TestTrue(TEXT("GAS ExecCalc applied to Boss"),
+			UProtoDamageExecution::ApplyDamageEffect(nullptr, Boss->GetAbilitySystemComponent(), BossHitParams));
+		TestEqual(TEXT("Boss transitioned to Phase 2 automatically via ExecCalc"), Boss->GetCurrentPhase(), 2);
+		TestTrue(TEXT("Boss destructible parts detached"), Boss->AreDestructiblePartsDetached());
+		TestTrue(TEXT("Boss has replicated State.Boss.Phase2 tag"),
+			Boss->GetAbilitySystemComponent()->HasMatchingGameplayTag(ProtoGameplayTags::State_Boss_Phase2));
+
+		// Verify 1500 dmg triggered Boss HeavyStun and genuinely blocks Boss attack while stunned
+		TestTrue(TEXT("Boss entered HeavyStun from ExecCalc poise buildup"), Boss->GetPoiseComponent()->IsHeavyStunned());
+		TestFalse(TEXT("Boss attack blocked while HeavyStunned"), Boss->TrySelectAndStartBossAttack(Player));
+
+		// Advance past 6.0s Boss HeavyStun -> Boss autonomously starts Phase 2 attack in C++
+		Boss->GetPoiseComponent()->SimulateStep(6.1f);
+		TestFalse(TEXT("Boss HeavyStun expired after 6.1s"), Boss->GetPoiseComponent()->IsHeavyStunned());
+		TestTrue(TEXT("Boss autonomously starts Phase 2 attack in C++"), Boss->TrySelectAndStartBossAttack(Player));
+		TestTrue(TEXT("Boss attack is in progress"), Boss->IsAttackInProgress());
+	}
+
+	TestWorld->DestroyWorld(false);
 	return true;
 }
 

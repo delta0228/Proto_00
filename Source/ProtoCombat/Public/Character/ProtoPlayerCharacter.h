@@ -19,7 +19,7 @@ class UGameplayAbility;
 /**
  * Player character (Server Auth + Client Predict).
  * ADR Locks: Capsule 38 cm radius x 180 cm height, 400 cm/s base speed,
- * fixed isometric camera rig (-52 deg / 45 deg / FOV 50 / Arm 1600 / TargetOffset(-57,-57,0)).
+ * fixed isometric camera rig (-52 deg / 45 deg / FOV 45 / Arm 2250 / TargetOffset(-71,-71,0)).
  */
 UCLASS()
 class PROTOCOMBAT_API AProtoPlayerCharacter : public ACharacter, public IAbilitySystemInterface
@@ -29,6 +29,7 @@ class PROTOCOMBAT_API AProtoPlayerCharacter : public ACharacter, public IAbility
 public:
 	explicit AProtoPlayerCharacter(const FObjectInitializer& ObjectInitializer);
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void OnRep_PlayerState() override;
@@ -49,9 +50,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
 	void NotifyServerDamageTaken(EProtoDamageCategory DamageCategory);
 
-	/** Phase 2/3 5-second rolling Death Recap log. */
+	/** Phase 2/3 5-second rolling Death Recap log (replicated to owning remote client via Client RPC). */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Combat|Recap")
 	void RecordDamageLog(const FProtoDamageLogEntry& Entry);
+
+	UFUNCTION(Client, Reliable)
+	void ClientRecordDamageLog(const FProtoDamageLogEntry& Entry);
 
 	UFUNCTION(BlueprintCallable, Category = "Proto|Combat|Recap")
 	void GetRecentDeathRecap(TArray<FProtoDamageLogEntry>& OutEntries, float WindowSec = 5.0f) const;
@@ -66,6 +70,7 @@ public:
 protected:
 	void InitializeAbilityActorInfo();
 	void GrantDefaultPhase1Abilities();
+	void AppendDamageLogLocal(const FProtoDamageLogEntry& Entry);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
@@ -94,6 +99,9 @@ private:
 	TArray<FProtoDamageLogEntry> DamageRecapLog;
 	FTimerHandle RespawnTimerHandle;
 	FVector InitialSpawnLocation = FVector::ZeroVector;
+
+	UPROPERTY(Replicated)
 	bool bIsDead = false;
+
 	bool bDefaultAbilitiesGranted = false;
 };

@@ -14,11 +14,12 @@
 #include "GAS/Abilities/GA_ProtoSprint.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
 #include "GAS/ProtoAttributeSet.h"
-#include "TimerManager.h"
 #include "Movement/ProtoCharacterMovementComponent.h"
+#include "Net/UnrealNetwork.h"
 #include "ProtoCoreTypes.h"
 #include "ProtoGameplayTags.h"
 #include "Targeting/ProtoAimTargetingComponent.h"
+#include "TimerManager.h"
 
 AProtoPlayerCharacter::AProtoPlayerCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UProtoCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -38,7 +39,6 @@ AProtoPlayerCharacter::AProtoPlayerCharacter(const FObjectInitializer& ObjectIni
 		Capsule->SetCollisionResponseToChannel(PROTO_ECC_SmallEnemy, ECR_Block);
 	}
 
-	// Fixed Isometric Camera Rig anchored at capsule center (Z = 90 cm)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
 
@@ -56,6 +56,12 @@ AProtoPlayerCharacter::AProtoPlayerCharacter(const FObjectInitializer& ObjectIni
 	DefaultPhase1Abilities.Add(UGA_ProtoDodgeRoll::StaticClass());
 	DefaultPhase1Abilities.Add(UGA_ProtoSprint::StaticClass());
 	DefaultPhase1Abilities.Add(UGA_ProtoPrimaryAttack::StaticClass());
+}
+
+void AProtoPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AProtoPlayerCharacter, bIsDead);
 }
 
 UAbilitySystemComponent* AProtoPlayerCharacter::GetAbilitySystemComponent() const
@@ -142,13 +148,11 @@ void AProtoPlayerCharacter::NotifyServerDamageTaken(EProtoDamageCategory DamageC
 		return;
 	}
 
-	// P1-06: Check [0.000, 0.529] Strike/Projectile evade window
 	if (ASC->CanEvadeDamageCategory(DamageCategory))
 	{
 		return;
 	}
 
-	// P1-07: Taking a hit while sprinting triggers immediate 3.0s HeavyStun
 	if (ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Sprinting))
 	{
 		for (FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
@@ -165,14 +169,34 @@ void AProtoPlayerCharacter::NotifyServerDamageTaken(EProtoDamageCategory DamageC
 	}
 }
 
-void AProtoPlayerCharacter::RecordDamageLog(const FProtoDamageLogEntry& Entry)
+void AProtoPlayerCharacter::AppendDamageLogLocal(const FProtoDamageLogEntry& Entry)
 {
 	DamageRecapLog.Add(Entry);
-	// Keep compact rolling buffer (last 32 events)
 	if (DamageRecapLog.Num() > 32)
 	{
 		DamageRecapLog.RemoveAt(0, DamageRecapLog.Num() - 32);
 	}
+}
+
+void AProtoPlayerCharacter::RecordDamageLog(const FProtoDamageLogEntry& Entry)
+{
+	AppendDamageLogLocal(Entry);
+	// Replicate Death Recap entry to remote owning client so client HUD is never empty
+	if (HasAuthority() && !IsLocallyControlled())
+	{
+		ClientRecordDamageLog(Entry);
+	}
+}
+
+void AProtoPlayerCharacter::ClientRecordDamageLog_Implementation(const FProtoDamageLogEntry& Entry)
+{
+	FProtoDamageLogEntry ClientEntry = Entry;
+	// Stamp with client's local world clock so GetRecentDeathRecap(5.0s) works accurately across clock skew
+	if (const UWorld* World = GetWorld())
+	{
+		ClientEntry.TimestampSec = World->GetTimeSeconds();
+	}
+	AppendDamageLogLocal(ClientEntry);
 }
 
 void AProtoPlayerCharacter::GetRecentDeathRecap(TArray<FProtoDamageLogEntry>& OutEntries, float WindowSec) const
@@ -196,9 +220,9 @@ void AProtoPlayerCharacter::HandleServerDeath()
 	}
 
 	bIsDead = true;
-	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	if (UProtoAbilitySystemComponent* ASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponent()))
 	{
-		ASC->AddLooseGameplayTag(ProtoGameplayTags::State_Combat_Dead);
+		ASC->SetReplicatedStateTag(ProtoGameplayTags::State_Combat_Dead, true);
 		ASC->CancelAllAbilities();
 	}
 
@@ -222,9 +246,9 @@ void AProtoPlayerCharacter::OnRespawnTimerExpired()
 
 	bIsDead = false;
 	SetActorLocation(InitialSpawnLocation, false, nullptr, ETeleportType::TeleportPhysics);
-	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	if (UProtoAbilitySystemComponent* ASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponent()))
 	{
-		ASC->RemoveLooseGameplayTag(ProtoGameplayTags::State_Combat_Dead);
+		ASC->SetReplicatedStateTag(ProtoGameplayTags::State_Combat_Dead, false);
 		if (UProtoAttributeSet* Attrs = const_cast<UProtoAttributeSet*>(ASC->GetSet<UProtoAttributeSet>()))
 		{
 			Attrs->SetHealth(Attrs->GetMaxHealth());

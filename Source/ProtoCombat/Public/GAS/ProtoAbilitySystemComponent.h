@@ -18,8 +18,8 @@ struct FProtoBufferedAbilityInput
 };
 
 /**
- * Custom GAS AbilitySystemComponent with 0.20s input buffer and cancel priority enforcement.
- * Priority Order: HeavyStun > DodgeRoll > Guard/Parry > Combo > Move.
+ * Custom GAS AbilitySystemComponent with 0.20s input buffer, cancel priority enforcement,
+ * and replicated state tag management (AddReplicatedLooseGameplayTag on authority).
  */
 UCLASS(ClassGroup = (Proto), meta = (BlueprintSpawnableComponent))
 class PROTOCOMBAT_API UProtoAbilitySystemComponent : public UAbilitySystemComponent
@@ -43,6 +43,14 @@ public:
 	/** Checks whether an incoming damage category is evaded by current State.Combat.Evading. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|GAS")
 	bool CanEvadeDamageCategory(EProtoDamageCategory Category) const;
+
+	/**
+	 * Idempotently sets or clears a replicated gameplay state tag (0 or 1 count).
+	 * Uses AddReplicatedLooseGameplayTag / RemoveReplicatedLooseGameplayTag on Authority
+	 * so state tags replicate to remote clients instead of staying local-only.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Proto|GAS")
+	void SetReplicatedStateTag(const FGameplayTag& Tag, bool bEnabled);
 
 private:
 	bool bHasBufferedInput = false;

@@ -25,6 +25,10 @@ struct PROTOWORLDGEN_API FProtoDungeonCell
 	UPROPERTY(BlueprintReadOnly, Category = "WorldGen")
 	bool bWalkable = false;
 
+	/** True when this interior cell was seeded as an impassable bulkhead/pillar obstacle before A* routing. */
+	UPROPERTY(BlueprintReadOnly, Category = "WorldGen")
+	bool bBlockedObstacle = false;
+
 	UPROPERTY(BlueprintReadOnly, Category = "WorldGen")
 	bool bIsBossSuperTile = false;
 
@@ -64,6 +68,9 @@ struct PROTOWORLDGEN_API FProtoDungeonLayout
 	int32 WalkableCellCount = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "WorldGen")
+	int32 BlockedObstacleCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "WorldGen")
 	TArray<FProtoDungeonCell> Cells;
 
 	int32 GetCellIndex(int32 X, int32 Y) const { return Y * FProtoTileMetrics::GridWidth + X; }
@@ -75,9 +82,9 @@ struct PROTOWORLDGEN_API FProtoDungeonLayout
 
 /**
  * Phase 3 Procedural 16x16 A* + 4-Rotation Safe ISM Hangar Sector Generator (EXECUTION_PLAN.md 3.1).
- * - Guarantees 0% disconnected exits across any seed (A* Entrance -> Midpoint -> 4x4 Boss Super Tile -> Exit)
- * - Uses UInstancedStaticMeshComponent with strictly positive scale (0/90/180/270 deg) for draw-call budget
- * - Exterior-extrudes 50 cm walls outward (preserving 400 cm corridor width) and 150 cm south low deck rails.
+ * - Places genuine seeded impassable interior obstacles before weighted A* routing (with retry/fallback)
+ * - Verifies Entrance -> Midpoint -> Boss -> Exit connectivity via BFS (non-trivial disconnection check)
+ * - Updates runtime RecastNavMesh via UNavigationSystemV1 after spawning ISM geometry.
  */
 UCLASS()
 class PROTOWORLDGEN_API AProtoDungeonGenerator : public AActor
@@ -87,11 +94,15 @@ class PROTOWORLDGEN_API AProtoDungeonGenerator : public AActor
 public:
 	AProtoDungeonGenerator();
 
-	/** Pure deterministic 16x16 A* layout generator (callable directly by 50-seed Automation Tests). */
+	/** Pure deterministic 16x16 A* layout generator with real impassable obstacle avoidance. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|WorldGen")
 	static FProtoDungeonLayout BuildDeterministicLayout(int32 Seed);
 
-	/** Generates layout and spawns all floor, exterior bulkhead, caution trim, and south rail ISM instances. */
+	/** Independent BFS reachability verification (Entrance -> Midpoint -> Boss -> Exit). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|WorldGen")
+	static bool VerifyLayoutConnected(const FProtoDungeonLayout& Layout);
+
+	/** Generates layout, spawns all ISM instances, and updates runtime NavMesh octree. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|WorldGen")
 	FProtoDungeonLayout GenerateHangarSector(int32 Seed);
 
@@ -132,6 +143,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|WorldGen|ISM")
 	TObjectPtr<UInstancedStaticMeshComponent> SouthRailISM;
 
-private:
+	UPROPERTY(BlueprintReadOnly, Category = "Proto|WorldGen")
 	FProtoDungeonLayout LastLayout;
 };

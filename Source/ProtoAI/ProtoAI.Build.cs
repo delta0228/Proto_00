@@ -14,10 +14,10 @@ public class ProtoAI : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"AIModule",
-			"StateTreeModule",
-			"GameplayStateTreeModule",
-			"SignificanceManager",
-			"ProtoCore"
+			"GameplayAbilities",
+			"GameplayTags",
+			"ProtoCore",
+			"ProtoCombat"
 		});
 	}
 }

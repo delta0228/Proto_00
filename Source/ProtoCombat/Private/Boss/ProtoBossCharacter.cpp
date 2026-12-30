@@ -10,6 +10,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
 #include "GAS/ProtoAttributeSet.h"
 #include "ProtoGameplayTags.h"
@@ -73,6 +74,9 @@ float AProtoTelegraphActor::GetNormalizedProgress() const
 
 AProtoBossCharacter::AProtoBossCharacter()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.10f;
+
 	bIsSmallEnemy = false;
 	TelegraphActorClass = AProtoTelegraphActor::StaticClass();
 
@@ -103,13 +107,120 @@ void AProtoBossCharacter::BeginPlay()
 	}
 }
 
-void AProtoBossCharacter::StartBossAttack(const UDA_BossAttackSpec* AttackSpec)
+void AProtoBossCharacter::Tick(float DeltaTime)
 {
-	if (!HasAuthority() || !AttackSpec)
+	Super::Tick(DeltaTime);
+
+	if (!HasAuthority() || bIsDead || ActiveAttackSpec != nullptr || IsActionBlockedByCC())
 	{
 		return;
 	}
-	if (PoiseComponent && (PoiseComponent->IsHeavyStunned() || PoiseComponent->IsFrozen() || PoiseComponent->IsElectrocuted()))
+
+	if (AActor* TargetPlayer = FindNearestLivePlayer())
+	{
+		const float Dist2D = FVector::Dist2D(GetActorLocation(), TargetPlayer->GetActorLocation());
+		if (Dist2D <= BossAggroRangeCm)
+		{
+			TrySelectAndStartBossAttack(TargetPlayer);
+		}
+	}
+}
+
+AActor* AProtoBossCharacter::FindNearestLivePlayer() const
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return nullptr;
+	}
+
+	AActor* Nearest = nullptr;
+	float BestDistSq = TNumericLimits<float>::Max();
+	const FVector MyLoc = GetActorLocation();
+
+	for (TActorIterator<AProtoPlayerCharacter> It(World); It; ++It)
+	{
+		AProtoPlayerCharacter* Player = *It;
+		if (!IsValid(Player) || Player->IsDead())
+		{
+			continue;
+		}
+		const float DistSq = FVector::DistSquared2D(MyLoc, Player->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Nearest = Player;
+		}
+	}
+	return Nearest;
+}
+
+const UDA_BossAttackSpec* AProtoBossCharacter::PickNextAttackSpec()
+{
+	const TArray<TObjectPtr<UDA_BossAttackSpec>>& Pool =
+		(CurrentPhase >= 2 && Phase2Attacks.Num() > 0) ? Phase2Attacks : Phase1Attacks;
+
+	if (Pool.Num() > 0)
+	{
+		const int32 Index = NextAttackCursor % Pool.Num();
+		++NextAttackCursor;
+		if (Pool[Index])
+		{
+			return Pool[Index];
+		}
+	}
+
+	// Synthesize a valid default SSOT spec if BP has not assigned DataAssets yet
+	if (!FallbackAttackSpec)
+	{
+		FallbackAttackSpec = NewObject<UDA_BossAttackSpec>(this, TEXT("RuntimeFallbackBossSlam"));
+		FallbackAttackSpec->AttackId = FName(TEXT("BOSS_WARDEN_DEFAULT_SLAM"));
+		FallbackAttackSpec->BossId = FName(TEXT("BOSS_MECHA_WARDEN"));
+		FallbackAttackSpec->HitboxSpec.Shape = EProtoHitboxShape::Circle;
+		FallbackAttackSpec->HitboxSpec.DamageCategory = EProtoDamageCategory::Slam;
+		FallbackAttackSpec->HitboxSpec.RadiusCm = 460.0f;
+		FallbackAttackSpec->HitboxSpec.CollisionChannel = FName(TEXT("ECC_BossHitbox"));
+		FallbackAttackSpec->WindupSec = 1.10f;
+		FallbackAttackSpec->ActiveSec = 0.15f;
+		FallbackAttackSpec->RecoverySec = 0.65f;
+		FallbackAttackSpec->bIsUnblockable = true;
+		FallbackAttackSpec->bEvadeableByDodgeRoll = false;
+		FallbackAttackSpec->BaseDamage = 95.0f;
+		FallbackAttackSpec->PoiseDamage = 45.0f;
+	}
+	return FallbackAttackSpec;
+}
+
+bool AProtoBossCharacter::TrySelectAndStartBossAttack(AActor* TargetActor)
+{
+	if (!HasAuthority() || !IsValid(TargetActor) || ActiveAttackSpec != nullptr || IsActionBlockedByCC())
+	{
+		return false;
+	}
+
+	const double NowSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	if (NowSec < NextAllowedAttackTimeSec)
+	{
+		return false;
+	}
+
+	const FVector ToTarget = (TargetActor->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	if (!ToTarget.IsNearlyZero())
+	{
+		SetActorRotation(FRotator(0.0, ToTarget.Rotation().Yaw, 0.0));
+	}
+
+	if (const UDA_BossAttackSpec* Spec = PickNextAttackSpec())
+	{
+		StartBossAttack(Spec);
+		return ActiveAttackSpec != nullptr;
+	}
+	return false;
+}
+
+void AProtoBossCharacter::StartBossAttack(const UDA_BossAttackSpec* AttackSpec)
+{
+	if (!HasAuthority() || !AttackSpec || IsActionBlockedByCC())
 	{
 		return;
 	}
@@ -161,9 +272,18 @@ void AProtoBossCharacter::OnBossWindupFinished()
 	{
 		return;
 	}
-	if (PoiseComponent && PoiseComponent->IsHeavyStunned())
+	const UDA_BossAttackSpec* ExecutedSpec = ActiveAttackSpec;
+	ActiveAttackSpec = nullptr;
+
+	if (UWorld* World = GetWorld())
 	{
-		ActiveAttackSpec = nullptr;
+		const float PhaseCooldownScale = (CurrentPhase >= 2) ? 0.75f : 1.0f;
+		NextAllowedAttackTimeSec = World->GetTimeSeconds()
+			+ (ExecutedSpec->RecoverySec + InterAttackCooldownSec) * PhaseCooldownScale;
+	}
+
+	if (IsActionBlockedByCC())
+	{
 		return;
 	}
 
@@ -173,64 +293,51 @@ void AProtoBossCharacter::OnBossWindupFinished()
 		this,
 		LockedAttackOrigin,
 		LockedAttackForward,
-		ActiveAttackSpec->HitboxSpec,
+		ExecutedSpec->HitboxSpec,
 		Ignored,
 		HitActors);
 
 	for (AActor* Target : HitActors)
 	{
 		AProtoPlayerCharacter* PlayerTarget = Cast<AProtoPlayerCharacter>(Target);
-		if (!PlayerTarget)
+		if (!PlayerTarget || PlayerTarget->IsDead())
 		{
 			continue;
 		}
 		UAbilitySystemComponent* TargetASC = PlayerTarget->GetAbilitySystemComponent();
-		UProtoAttributeSet* TargetAttrs = TargetASC ? const_cast<UProtoAttributeSet*>(TargetASC->GetSet<UProtoAttributeSet>()) : nullptr;
-		if (!TargetASC || !TargetAttrs)
+		if (!TargetASC)
 		{
 			continue;
 		}
 
-		FProtoDamageEvalInput EvalIn;
-		EvalIn.WeaponBaseDamage = ActiveAttackSpec->BaseDamage;
-		EvalIn.DamageCategory = ActiveAttackSpec->HitboxSpec.DamageCategory;
-		EvalIn.bTargetEvading = ActiveAttackSpec->bEvadeableByDodgeRoll
-			&& TargetASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading);
-		EvalIn.TargetArmour = TargetAttrs->GetArmour();
-		EvalIn.TargetLightResist = TargetAttrs->GetLightningResist();
-		EvalIn.TargetColdResist = TargetAttrs->GetColdResist();
-		EvalIn.TargetFireResist = TargetAttrs->GetFireResist();
-		EvalIn.TargetChaosResist = TargetAttrs->GetChaosResist();
-		EvalIn.TargetCurrentES = TargetAttrs->GetEnergyShield();
-		EvalIn.TargetCurrentHP = TargetAttrs->GetHealth();
-		EvalIn.BasePoiseDamage = ActiveAttackSpec->PoiseDamage;
-		EvalIn.CritRoll = 1.0f;
+		// Route strictly through GAS UGE_ProtoDamage -> UProtoDamageExecution
+		FProtoDamageApplyParams DmgParams;
+		DmgParams.PhysicalDamage = ExecutedSpec->BaseDamage;
+		DmgParams.DamageCategory = ExecutedSpec->HitboxSpec.DamageCategory;
+		DmgParams.bIsMeleeHit = (ExecutedSpec->HitboxSpec.DamageCategory == EProtoDamageCategory::Strike
+			|| ExecutedSpec->HitboxSpec.DamageCategory == EProtoDamageCategory::Slam);
+		DmgParams.bEvadeableByDodgeRoll = ExecutedSpec->bEvadeableByDodgeRoll;
+		DmgParams.PoiseDamage = ExecutedSpec->PoiseDamage;
+		DmgParams.InstigatorActor = this;
+		DmgParams.SourceDataObject = ExecutedSpec;
 
-		const FProtoDamageEvalResult EvalOut = UProtoDamageExecution::EvaluateEightStageDamage(EvalIn);
-
-		FProtoDamageLogEntry LogEntry;
-		LogEntry.TimestampSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
-		LogEntry.SourceName = GetName();
-		LogEntry.AttackId = ActiveAttackSpec->AttackId;
-		LogEntry.DamageToES = EvalOut.DamageToES;
-		LogEntry.DamageToHP = EvalOut.DamageToHP;
-		LogEntry.bWasCrit = EvalOut.bWasCrit;
-		LogEntry.bWasEvaded = EvalOut.bWasEvaded;
-		PlayerTarget->RecordDamageLog(LogEntry);
-
-		if (!EvalOut.bWasEvaded)
-		{
-			TargetAttrs->SetEnergyShield(FMath::Max(0.0f, TargetAttrs->GetEnergyShield() - EvalOut.DamageToES));
-			TargetAttrs->SetHealth(FMath::Max(0.0f, TargetAttrs->GetHealth() - EvalOut.DamageToHP));
-			PlayerTarget->NotifyServerDamageTaken(ActiveAttackSpec->HitboxSpec.DamageCategory);
-			if (EvalOut.bFatalHit)
-			{
-				PlayerTarget->HandleServerDeath();
-			}
-		}
+		UProtoDamageExecution::ApplyDamageEffect(AbilitySystemComponent, TargetASC, DmgParams);
 	}
+}
 
+void AProtoBossCharacter::HandleServerDeath()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(AttackWindupTimerHandle);
+	}
 	ActiveAttackSpec = nullptr;
+	if (IsValid(ActiveTelegraph))
+	{
+		ActiveTelegraph->Destroy();
+		ActiveTelegraph = nullptr;
+	}
+	Super::HandleServerDeath();
 }
 
 void AProtoBossCharacter::CheckPhaseTransition()
@@ -247,7 +354,7 @@ void AProtoBossCharacter::CheckPhaseTransition()
 		bDestructiblePartsDetached = true;
 		if (AbilitySystemComponent)
 		{
-			AbilitySystemComponent->AddLooseGameplayTag(ProtoGameplayTags::State_Boss_Phase2);
+			AbilitySystemComponent->SetReplicatedStateTag(ProtoGameplayTags::State_Boss_Phase2, true);
 		}
 		OnBossPhaseChanged.Broadcast(CurrentPhase);
 	}

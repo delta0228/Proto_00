@@ -3,6 +3,7 @@
 #include "Combat/ProtoPoiseComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
+#include "GAS/ProtoAbilitySystemComponent.h"
 #include "ProtoGameplayTags.h"
 
 namespace ProtoPoiseADR
@@ -335,15 +336,15 @@ void UProtoPoiseComponent::SyncTagsToASC()
 
 	auto SyncTag = [ASC](const FGameplayTag& Tag, bool bShouldHave)
 	{
-		const bool bHas = ASC->HasMatchingGameplayTag(Tag);
-		if (bShouldHave && !bHas)
+		if (UProtoAbilitySystemComponent* ProtoASC = Cast<UProtoAbilitySystemComponent>(ASC))
 		{
-			ASC->AddLooseGameplayTag(Tag);
+			ProtoASC->SetReplicatedStateTag(Tag, bShouldHave);
+			return;
 		}
-		else if (!bShouldHave && bHas)
-		{
-			ASC->RemoveLooseGameplayTag(Tag);
-		}
+		ASC->SetLooseGameplayTagCount(
+			Tag,
+			bShouldHave ? 1 : 0,
+			ASC->IsOwnerActorAuthoritative() ? EGameplayTagReplicationState::TagAndCountToAll : EGameplayTagReplicationState::None);
 	};
 
 	SyncTag(ProtoGameplayTags::State_Combat_HeavyStun, IsHeavyStunned());

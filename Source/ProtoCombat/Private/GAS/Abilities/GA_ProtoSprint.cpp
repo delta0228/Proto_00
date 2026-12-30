@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GAS/ProtoAbilitySystemComponent.h"
 #include "Movement/ProtoCharacterMovementComponent.h"
 #include "ProtoCoreTypes.h"
 #include "ProtoGameplayTags.h"
@@ -78,14 +79,14 @@ void UGA_ProtoSprint::NotifyHitWhileSprinting()
 		return;
 	}
 
-	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (ASC && HasAuthority(&CurrentActivationInfo))
+	UProtoAbilitySystemComponent* ProtoASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+	if (ProtoASC && HasAuthority(&CurrentActivationInfo))
 	{
-		// P1-07 ADR: Hit while sprinting immediately inflicts 3.0s HeavyStun
-		ASC->AddLooseGameplayTag(ProtoGameplayTags::State_Combat_HeavyStun);
+		// P1-07 ADR: Hit while sprinting immediately inflicts replicated 3.0s HeavyStun
+		ProtoASC->SetReplicatedStateTag(ProtoGameplayTags::State_Combat_HeavyStun, true);
 		if (UWorld* World = GetWorld())
 		{
-			TWeakObjectPtr<UAbilitySystemComponent> WeakASC = ASC;
+			TWeakObjectPtr<UProtoAbilitySystemComponent> WeakASC = ProtoASC;
 			FTimerHandle StunTimer;
 			World->GetTimerManager().SetTimer(
 				StunTimer,
@@ -93,7 +94,7 @@ void UGA_ProtoSprint::NotifyHitWhileSprinting()
 				{
 					if (WeakASC.IsValid())
 					{
-						WeakASC->RemoveLooseGameplayTag(ProtoGameplayTags::State_Combat_HeavyStun);
+						WeakASC->SetReplicatedStateTag(ProtoGameplayTags::State_Combat_HeavyStun, false);
 					}
 				},
 				ProtoADR::SprintHitHeavyStunSec,

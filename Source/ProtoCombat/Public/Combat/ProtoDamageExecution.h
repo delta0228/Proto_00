@@ -3,9 +3,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayEffect.h"
 #include "GameplayEffectExecutionCalculation.h"
 #include "ProtoCoreTypes.h"
 #include "ProtoDamageExecution.generated.h"
+
+class UAbilitySystemComponent;
 
 /**
  * Deterministic input payload for the 8-Stage Proto_00 Damage Pipeline (MASTER_SPEC.md Section 3).
@@ -169,6 +172,54 @@ struct PROTOCOMBAT_API FProtoDamageEvalResult
 };
 
 /**
+ * Runtime payload for applying damage strictly through GAS UGE_ProtoDamage -> UProtoDamageExecution.
+ */
+USTRUCT(BlueprintType)
+struct PROTOCOMBAT_API FProtoDamageApplyParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float PhysicalDamage = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float LightningDamage = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float ColdDamage = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float FireDamage = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float ChaosDamage = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	EProtoDamageCategory DamageCategory = EProtoDamageCategory::Strike;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	bool bIsMeleeHit = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	bool bEvadeableByDodgeRoll = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float CritChance = 0.05f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float CritMultiplier = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	float PoiseDamage = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	TObjectPtr<AActor> InstigatorActor = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	TObjectPtr<const UObject> SourceDataObject = nullptr;
+};
+
+/**
  * Server-Authoritative 8-Stage GAS Damage Execution Calculation (MASTER_SPEC.md Section 3).
  */
 UCLASS()
@@ -186,4 +237,27 @@ public:
 	/** Pure deterministic 8-stage math evaluator (shared by ExecCalc and Automation Tests). */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
 	static FProtoDamageEvalResult EvaluateEightStageDamage(const FProtoDamageEvalInput& Input);
+
+	/**
+	 * Server-authoritative entry point: builds a real UGE_ProtoDamage GameplayEffectSpec
+	 * and applies it to TargetASC so all damage flows through UProtoDamageExecution & PostGameplayEffectExecute.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
+	static bool ApplyDamageEffect(
+		UAbilitySystemComponent* SourceASC,
+		UAbilitySystemComponent* TargetASC,
+		const FProtoDamageApplyParams& Params);
+};
+
+/**
+ * Concrete Instant GameplayEffect wired to UProtoDamageExecution.
+ * Used by Player Skills, Projectiles, Enemy AI Attacks, and Boss Attacks.
+ */
+UCLASS()
+class PROTOCOMBAT_API UGE_ProtoDamage : public UGameplayEffect
+{
+	GENERATED_BODY()
+
+public:
+	UGE_ProtoDamage();
 };

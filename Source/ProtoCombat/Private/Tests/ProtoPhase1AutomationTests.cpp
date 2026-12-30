@@ -81,7 +81,7 @@ bool FProtoPhase1EvadeCategoryTest::RunTest(const FString& Parameters)
 
 	TestFalse(TEXT("Strike not evaded without Evading tag"), ASC->CanEvadeDamageCategory(EProtoDamageCategory::Strike));
 
-	ASC->AddLooseGameplayTag(ProtoGameplayTags::State_Combat_Evading);
+	ASC->SetReplicatedStateTag(ProtoGameplayTags::State_Combat_Evading, true);
 	TestTrue(TEXT("Strike evaded during [0..0.529]"), ASC->CanEvadeDamageCategory(EProtoDamageCategory::Strike));
 	TestTrue(TEXT("Projectile evaded during [0..0.529]"), ASC->CanEvadeDamageCategory(EProtoDamageCategory::Projectile));
 	TestFalse(TEXT("GroundAoE NOT evaded"), ASC->CanEvadeDamageCategory(EProtoDamageCategory::GroundAoE));

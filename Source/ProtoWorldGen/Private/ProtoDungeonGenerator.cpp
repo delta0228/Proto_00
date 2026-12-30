@@ -4,6 +4,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
+#include "NavigationSystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -17,11 +18,19 @@ namespace
 
 	bool RunWeightedAStar(
 		const TArray<int32>& Costs,
+		const TArray<uint8>& BlockedObstacles,
 		const FIntPoint& Start,
 		const FIntPoint& Goal,
 		TArray<FIntPoint>& OutPath)
 	{
 		OutPath.Reset();
+		const int32 StartIdx = Idx(Start.X, Start.Y);
+		const int32 GoalIdx = Idx(Goal.X, Goal.Y);
+		if (BlockedObstacles[StartIdx] || BlockedObstacles[GoalIdx])
+		{
+			return false;
+		}
+
 		TArray<int32> GScore;
 		GScore.Init(TNumericLimits<int32>::Max(), TotalCells);
 		TArray<int32> FScore;
@@ -32,8 +41,6 @@ namespace
 		Closed.Init(0, TotalCells);
 		TArray<int32> OpenList;
 
-		const int32 StartIdx = Idx(Start.X, Start.Y);
-		const int32 GoalIdx = Idx(Goal.X, Goal.Y);
 		GScore[StartIdx] = 0;
 		FScore[StartIdx] = FMath::Abs(Start.X - Goal.X) + FMath::Abs(Start.Y - Goal.Y);
 		OpenList.Add(StartIdx);
@@ -80,7 +87,7 @@ namespace
 					continue;
 				}
 				const int32 NIdx = Idx(NX, NY);
-				if (Closed[NIdx])
+				if (Closed[NIdx] || BlockedObstacles[NIdx])
 				{
 					continue;
 				}
@@ -140,7 +147,7 @@ namespace
 					continue;
 				}
 				const int32 NIdx = Idx(NX, NY);
-				if (!Visited[NIdx] && Layout.Cells[NIdx].bWalkable)
+				if (!Visited[NIdx] && Layout.Cells[NIdx].bWalkable && !Layout.Cells[NIdx].bBlockedObstacle)
 				{
 					Visited[NIdx] = 1;
 					Queue.Add(NIdx);
@@ -180,6 +187,17 @@ AProtoDungeonGenerator::AProtoDungeonGenerator()
 	}
 }
 
+bool AProtoDungeonGenerator::VerifyLayoutConnected(const FProtoDungeonLayout& Layout)
+{
+	if (Layout.Cells.Num() != TotalCells)
+	{
+		return false;
+	}
+	return VerifyReachabilityBFS(Layout, Layout.EntranceCell, Layout.MidpointCell)
+		&& VerifyReachabilityBFS(Layout, Layout.EntranceCell, Layout.BossOriginCell)
+		&& VerifyReachabilityBFS(Layout, Layout.EntranceCell, Layout.ExitCell);
+}
+
 FProtoDungeonLayout AProtoDungeonGenerator::BuildDeterministicLayout(int32 Seed)
 {
 	FProtoDungeonLayout Layout;
@@ -197,18 +215,87 @@ FProtoDungeonLayout AProtoDungeonGenerator::BuildDeterministicLayout(int32 Seed)
 
 	FRandomStream Rng(Seed);
 
-	// Seeded traversal costs + varied Midpoint inside interior
-	TArray<int32> Costs;
-	Costs.SetNum(TotalCells);
-	for (int32 i = 0; i < TotalCells; ++i)
-	{
-		Costs[i] = Rng.RandRange(1, 12);
-	}
-
 	Layout.EntranceCell = FIntPoint(1, 1);
 	Layout.MidpointCell = FIntPoint(Rng.RandRange(4, 8), Rng.RandRange(4, 8));
 	Layout.BossOriginCell = FIntPoint(10, 10); // 4x4 Super Tile (10..13, 10..13) = 16x16 m Boss Arena
 	Layout.ExitCell = FIntPoint(14, 14);
+
+	auto IsReservedCell = [&Layout](int32 X, int32 Y) -> bool
+	{
+		// Entrance & Midpoint 2x2 staging hubs
+		if (X >= Layout.EntranceCell.X && X <= Layout.EntranceCell.X + 1 && Y >= Layout.EntranceCell.Y && Y <= Layout.EntranceCell.Y + 1)
+		{
+			return true;
+		}
+		if (X >= Layout.MidpointCell.X && X <= Layout.MidpointCell.X + 1 && Y >= Layout.MidpointCell.Y && Y <= Layout.MidpointCell.Y + 1)
+		{
+			return true;
+		}
+		// 4x4 Boss Super Tile
+		if (X >= Layout.BossOriginCell.X && X < Layout.BossOriginCell.X + 4 && Y >= Layout.BossOriginCell.Y && Y < Layout.BossOriginCell.Y + 4)
+		{
+			return true;
+		}
+		// Exit cell
+		if (X == Layout.ExitCell.X && Y == Layout.ExitCell.Y)
+		{
+			return true;
+		}
+		return false;
+	};
+
+	TArray<int32> Costs;
+	Costs.SetNum(TotalCells);
+	TArray<uint8> BlockedObstacles;
+	BlockedObstacles.Init(0, TotalCells);
+
+	TArray<FIntPoint> PathA, PathB, PathC;
+	bool bRoutedAroundObstacles = false;
+
+	// Attempt up to 8 seeded obstacle layouts (~28% impassable interior bulkheads) so A* genuinely navigates non-trivial obstacles
+	for (int32 Attempt = 0; Attempt < 8 && !bRoutedAroundObstacles; ++Attempt)
+	{
+		BlockedObstacles.Init(0, TotalCells);
+		const float ObstacleDensity = FMath::Max(0.14f, 0.30f - Attempt * 0.025f);
+
+		for (int32 Y = 0; Y < H; ++Y)
+		{
+			for (int32 X = 0; X < W; ++X)
+			{
+				const int32 CellIdx = Idx(X, Y);
+				Costs[CellIdx] = Rng.RandRange(1, 12);
+				if (!IsReservedCell(X, Y) && Rng.GetFraction() < ObstacleDensity)
+				{
+					BlockedObstacles[CellIdx] = 1;
+				}
+			}
+		}
+
+		const bool bA = RunWeightedAStar(Costs, BlockedObstacles, Layout.EntranceCell, Layout.MidpointCell, PathA);
+		const bool bB = bA && RunWeightedAStar(Costs, BlockedObstacles, Layout.MidpointCell, Layout.BossOriginCell, PathB);
+		const bool bC = bB && RunWeightedAStar(Costs, BlockedObstacles, FIntPoint(Layout.BossOriginCell.X + 3, Layout.BossOriginCell.Y + 3), Layout.ExitCell, PathC);
+		bRoutedAroundObstacles = bC;
+	}
+
+	// Deterministic fallback only if all 8 dense obstacle rolls severed the grid
+	if (!bRoutedAroundObstacles)
+	{
+		BlockedObstacles.Init(0, TotalCells);
+		RunWeightedAStar(Costs, BlockedObstacles, Layout.EntranceCell, Layout.MidpointCell, PathA);
+		RunWeightedAStar(Costs, BlockedObstacles, Layout.MidpointCell, Layout.BossOriginCell, PathB);
+		RunWeightedAStar(Costs, BlockedObstacles, FIntPoint(Layout.BossOriginCell.X + 3, Layout.BossOriginCell.Y + 3), Layout.ExitCell, PathC);
+	}
+
+	int32 BlockedCount = 0;
+	for (int32 i = 0; i < TotalCells; ++i)
+	{
+		Layout.Cells[i].bBlockedObstacle = (BlockedObstacles[i] != 0);
+		if (Layout.Cells[i].bBlockedObstacle)
+		{
+			++BlockedCount;
+		}
+	}
+	Layout.BlockedObstacleCount = BlockedCount;
 
 	auto CarveCell = [&Layout](int32 X, int32 Y, bool bBoss = false)
 	{
@@ -216,6 +303,7 @@ FProtoDungeonLayout AProtoDungeonGenerator::BuildDeterministicLayout(int32 Seed)
 		{
 			FProtoDungeonCell& C = Layout.Cells[Idx(X, Y)];
 			C.bWalkable = true;
+			C.bBlockedObstacle = false;
 			C.bIsBossSuperTile = C.bIsBossSuperTile || bBoss;
 		}
 	};
@@ -229,12 +317,7 @@ FProtoDungeonLayout AProtoDungeonGenerator::BuildDeterministicLayout(int32 Seed)
 		}
 	}
 
-	// 2. Weighted A* backbone: Entrance -> Midpoint -> Boss Entry (10,10) -> Boss Exit (13,13) -> Exit (14,14)
-	TArray<FIntPoint> PathA, PathB, PathC;
-	RunWeightedAStar(Costs, Layout.EntranceCell, Layout.MidpointCell, PathA);
-	RunWeightedAStar(Costs, Layout.MidpointCell, Layout.BossOriginCell, PathB);
-	RunWeightedAStar(Costs, FIntPoint(Layout.BossOriginCell.X + 3, Layout.BossOriginCell.Y + 3), Layout.ExitCell, PathC);
-
+	// 2. Carve obstacle-avoiding weighted A* corridors
 	for (const TArray<FIntPoint>* Path : { &PathA, &PathB, &PathC })
 	{
 		for (const FIntPoint& P : *Path)
@@ -243,7 +326,7 @@ FProtoDungeonLayout AProtoDungeonGenerator::BuildDeterministicLayout(int32 Seed)
 		}
 	}
 
-	// 3. Carve 2x2 staging bay around Entrance and Midpoint for comfortable ARPG combat spacing
+	// 3. Carve 2x2 staging bay around Entrance and Midpoint
 	for (const FIntPoint& Hub : { Layout.EntranceCell, Layout.MidpointCell })
 	{
 		CarveCell(Hub.X + 1, Hub.Y);
@@ -265,21 +348,17 @@ FProtoDungeonLayout AProtoDungeonGenerator::BuildDeterministicLayout(int32 Seed)
 			++WalkableCount;
 
 			uint8 Mask = 0;
-			if (Valid(X, Y + 1) && Layout.Cells[Idx(X, Y + 1)].bWalkable) { Mask |= 1; } // North
-			if (Valid(X + 1, Y) && Layout.Cells[Idx(X + 1, Y)].bWalkable) { Mask |= 2; } // East
-			if (Valid(X, Y - 1) && Layout.Cells[Idx(X, Y - 1)].bWalkable) { Mask |= 4; } // South
-			if (Valid(X - 1, Y) && Layout.Cells[Idx(X - 1, Y)].bWalkable) { Mask |= 8; } // West
+			if (Valid(X, Y + 1) && Layout.Cells[Idx(X, Y + 1)].bWalkable) { Mask |= 1; }
+			if (Valid(X + 1, Y) && Layout.Cells[Idx(X + 1, Y)].bWalkable) { Mask |= 2; }
+			if (Valid(X, Y - 1) && Layout.Cells[Idx(X, Y - 1)].bWalkable) { Mask |= 4; }
+			if (Valid(X - 1, Y) && Layout.Cells[Idx(X - 1, Y)].bWalkable) { Mask |= 8; }
 			C.ConnectivityMask = Mask;
-			C.SafeRotationSteps90 = (X + Y) & 3; // 0, 90, 180, 270 deg only (never negative scale)
+			C.SafeRotationSteps90 = (X + Y) & 3;
 		}
 	}
 
 	Layout.WalkableCellCount = WalkableCount;
-	Layout.bPathVerifiedConnected =
-		VerifyReachabilityBFS(Layout, Layout.EntranceCell, Layout.MidpointCell)
-		&& VerifyReachabilityBFS(Layout, Layout.EntranceCell, Layout.BossOriginCell)
-		&& VerifyReachabilityBFS(Layout, Layout.EntranceCell, Layout.ExitCell);
-
+	Layout.bPathVerifiedConnected = VerifyLayoutConnected(Layout);
 	return Layout;
 }
 
@@ -311,10 +390,10 @@ FProtoDungeonLayout AProtoDungeonGenerator::GenerateHangarSector(int32 Seed)
 	CautionTrimISM->ClearInstances();
 	SouthRailISM->ClearInstances();
 
-	const float Tile = FProtoTileMetrics::TileSizeCm;           // 400 cm
-	const float WallThick = FProtoTileMetrics::ExteriorWallThicknessCm; // 50 cm outward
-	const float HalfTile = Tile * 0.5f;                         // 200 cm
-	const float WallOffset = HalfTile + WallThick * 0.5f;       // 225 cm exterior extrusion
+	const float Tile = FProtoTileMetrics::TileSizeCm;
+	const float WallThick = FProtoTileMetrics::ExteriorWallThicknessCm;
+	const float HalfTile = Tile * 0.5f;
+	const float WallOffset = HalfTile + WallThick * 0.5f;
 
 	for (const FProtoDungeonCell& Cell : LastLayout.Cells)
 	{
@@ -326,28 +405,34 @@ FProtoDungeonLayout AProtoDungeonGenerator::GenerateHangarSector(int32 Seed)
 		const FVector Center((Cell.X + 0.5f) * Tile, (Cell.Y + 0.5f) * Tile, 0.0f);
 		const FQuat SafeFloorRot = FRotator(0.0f, Cell.SafeRotationSteps90 * 90.0f, 0.0f).Quaternion();
 
-		// 1. 400x400 cm Floor tile + 25 cm skirt (strictly positive scale!)
 		FloorISM->AddInstance(FTransform(SafeFloorRot, Center + FVector(0.0f, 0.0f, -12.5f), FVector(4.0f, 4.0f, 0.25f)));
 
-		// 2. Exterior-extruded 50 cm bulkheads on non-connected North(1), East(2), West(8) edges
-		if ((Cell.ConnectivityMask & 1) == 0) // North
+		if ((Cell.ConnectivityMask & 1) == 0)
 		{
 			BulkheadWallISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(0.0f, WallOffset, 200.0f), FVector(4.5f, 0.5f, 4.0f)));
 			CautionTrimISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(0.0f, HalfTile - 4.0f, 24.0f), FVector(4.0f, 0.08f, 0.48f)));
 		}
-		if ((Cell.ConnectivityMask & 2) == 0) // East
+		if ((Cell.ConnectivityMask & 2) == 0)
 		{
 			BulkheadWallISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(WallOffset, 0.0f, 200.0f), FVector(0.5f, 4.5f, 4.0f)));
 			CautionTrimISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(HalfTile - 4.0f, 0.0f, 24.0f), FVector(0.08f, 4.0f, 0.48f)));
 		}
-		if ((Cell.ConnectivityMask & 8) == 0) // West
+		if ((Cell.ConnectivityMask & 8) == 0)
 		{
 			BulkheadWallISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(-WallOffset, 0.0f, 200.0f), FVector(0.5f, 4.5f, 4.0f)));
 		}
-		// 3. South(4) camera-facing edge uses 150 cm low deck rail for clear -52 deg visibility
 		if ((Cell.ConnectivityMask & 4) == 0)
 		{
 			SouthRailISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(0.0f, -WallOffset, 75.0f), FVector(4.5f, 0.35f, 1.5f)));
+		}
+	}
+
+	// Update runtime RecastNavMesh octree after procedural ISM spawning (NavigationSystem module integration)
+	if (UWorld* World = GetWorld())
+	{
+		if (UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World))
+		{
+			NavSys->UpdateActorInNavOctree(*this);
 		}
 	}
 

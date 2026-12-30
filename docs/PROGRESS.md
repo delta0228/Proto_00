@@ -81,6 +81,7 @@
 ## 4. 20초 UE 5.9 실시간 렌더링 데모 영상
 
 - **영상 파일**: [`docs/media/Proto_00_Demo_20s.mp4`](media/Proto_00_Demo_20s.mp4) (`1280×720`, `24 fps`, `20.00 s`, H.264 + AAC 192kbps, `10.64 MB`)
+  > **제작 방식 명시**: 3D 씬 480프레임은 UE 5.9(`L_Phase3_HangarSector`)에서 직접 렌더링되었으나, 액터 동선·공격 연출은 PIE 실시간 입력이 아닌 Python 스크립트 코레오그래피(`scripts/ue5_render_demo_20s.py`)이며 HUD와 SFX는 `scripts/build_demo_mp4.py`(FFmpeg)에서 후처리 합성된 쇼케이스 영상입니다. 실플레이 검증은 UE 5.9 PIE에서 별도 진행합니다.
 - **재현 스크립트**:
   1. 프레임 렌더링: [`scripts/ue5_render_demo_20s.py`](../scripts/ue5_render_demo_20s.py) (`UnrealEditor-Cmd.exe`에서 `L_Phase3_HangarSector` 480프레임 캡처)
   2. SFX 합성 & MP4 인코딩: [`scripts/build_demo_mp4.py`](../scripts/build_demo_mp4.py) (동기화 80s OVA SFX + 보스 붉은 섬광 `-8 dB` Sidechain Ducking + 하단 15% OVA HUD 합성)
@@ -99,8 +100,8 @@
 | 검증 항목 | 결과 | 비고 |
 |---|---|---|
 | `Proto_00Editor` UE 5.9 Win64 빌드 | **PASS (`ExitCode: 0`)** | 5개 C++ 모듈 에러/경고 0건 |
-| UE 5.9 Automation Suite (`Proto_00`) | **11 / 11 PASS** | Phase 1 (4) + Phase 2 (5) + Phase 3 (2) |
-| `scripts/validate_ssot.py` | **6 / 6 PASS** | JSON↔C++ 48/48 필드 일치, ADR 위반 0건 |
+| UE 5.9 Automation Suite (`Proto_00`) | **12 / 12 PASS** | Phase 1 (4) + Phase 2 (6, 라이브 GAS `UGE_ProtoDamage`/사망/보스/캡슐 히트박스 통합 포함) + Phase 3 (2, 장애물 A*·음성 BFS 단절 검증 포함) |
+| `scripts/validate_ssot.py` | **8 / 8 PASS** | JSON 4종 자동 검증, JSON↔C++ 48/48 필드 일치, ADR 위반 0건 |
 
 ---
 

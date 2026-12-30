@@ -58,16 +58,24 @@ void AProtoPlayerController::SetupInputComponent()
 			EIC->BindAction(DodgeSprintAction, ETriggerEvent::Canceled, this, &AProtoPlayerController::HandleDodgeSprintReleased);
 		}
 
+		if (PrimaryAttackAction)
+		{
+			EIC->BindAction(PrimaryAttackAction, ETriggerEvent::Started, this, &AProtoPlayerController::HandlePrimaryAttackStarted);
+		}
+
 		if (ToggleTelemetryAction)
 		{
 			EIC->BindAction(ToggleTelemetryAction, ETriggerEvent::Started, this, &AProtoPlayerController::HandleToggleTelemetry);
 		}
 	}
 
-	// Direct F1 fallback so P1-09 telemetry always works even before InputAsset assembly
 	if (InputComponent)
 	{
 		InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &AProtoPlayerController::HandleToggleTelemetry);
+		if (!PrimaryAttackAction)
+		{
+			InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AProtoPlayerController::HandlePrimaryAttackStarted);
+		}
 	}
 }
 
@@ -114,6 +122,53 @@ FProtoAimResult AProtoPlayerController::QueryCurrentAim(EProtoTargetingPlane Tar
 	return FProtoAimResult();
 }
 
+FVector AProtoPlayerController::GetAuthoritativeAimForward() const
+{
+	if (!ServerAuthoritativeAimDir.IsNearlyZero())
+	{
+		return ServerAuthoritativeAimDir.GetSafeNormal2D();
+	}
+	if (const APawn* ControlledPawn = GetPawn())
+	{
+		return ControlledPawn->GetActorForwardVector().GetSafeNormal2D();
+	}
+	return FVector::ForwardVector;
+}
+
+void AProtoPlayerController::ServerUpdateAimYaw_Implementation(float AimYawDeg)
+{
+	const float NormalizedYaw = FRotator::NormalizeAxis(AimYawDeg);
+	const FRotator NewRot(0.0, NormalizedYaw, 0.0);
+	ServerAuthoritativeAimDir = NewRot.Vector().GetSafeNormal2D();
+
+	if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+	{
+		if (const UProtoCharacterMovementComponent* MoveComp = ProtoChar->GetProtoMovementComponent())
+		{
+			if (MoveComp->IsDodgeRolling())
+			{
+				return;
+			}
+		}
+		ProtoChar->SetActorRotation(NewRot);
+	}
+}
+
+void AProtoPlayerController::ServerSetCombatAimDirection_Implementation(FVector_NetQuantizeNormal AimDir)
+{
+	const FVector FlatDir = FVector(AimDir.X, AimDir.Y, 0.0).GetSafeNormal();
+	if (FlatDir.IsNearlyZero())
+	{
+		return;
+	}
+	ServerAuthoritativeAimDir = FlatDir;
+
+	if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+	{
+		ProtoChar->SetActorRotation(FRotator(0.0, FlatDir.Rotation().Yaw, 0.0));
+	}
+}
+
 void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 {
 	APawn* ControlledPawn = GetPawn();
@@ -128,7 +183,6 @@ void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 		return;
 	}
 
-	// Align WASD to fixed isometric camera Yaw = 45.0 deg
 	const FRotator CameraYawRot(0.0, ProtoADR::CameraYawDeg, 0.0);
 	const FVector ScreenUpDir = FRotationMatrix(CameraYawRot).GetUnitAxis(EAxis::X);
 	const FVector ScreenRightDir = FRotationMatrix(CameraYawRot).GetUnitAxis(EAxis::Y);
@@ -168,8 +222,38 @@ void AProtoPlayerController::HandleDodgeSprintReleased()
 	}
 	else
 	{
-		// Released before 0.30s -> tap activates Asymmetric Dodge Roll (with 0.20s buffer)
 		ASC->TryActivateOrBufferAbilityByTag(ProtoGameplayTags::Ability_Movement_DodgeRoll, EProtoCancelPriority::DodgeRoll);
+	}
+}
+
+void AProtoPlayerController::HandlePrimaryAttackStarted()
+{
+	AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn());
+	if (!ProtoChar)
+	{
+		return;
+	}
+
+	// Send reliable exact cursor aim direction to Server before firing hitbox sweep
+	const FProtoAimResult Aim = QueryCurrentAim(EProtoTargetingPlane::CursorPlane);
+	if (Aim.bValid)
+	{
+		FVector FlatDir = Aim.AimWorldPoint - ProtoChar->GetActorLocation();
+		FlatDir.Z = 0.0;
+		if (FlatDir.Normalize())
+		{
+			ServerAuthoritativeAimDir = FlatDir;
+			ProtoChar->SetActorRotation(FRotator(0.0, FlatDir.Rotation().Yaw, 0.0));
+			if (!HasAuthority())
+			{
+				ServerSetCombatAimDirection(FlatDir);
+			}
+		}
+	}
+
+	if (UProtoAbilitySystemComponent* ASC = Cast<UProtoAbilitySystemComponent>(ProtoChar->GetAbilitySystemComponent()))
+	{
+		ASC->TryActivateOrBufferAbilityByTag(ProtoGameplayTags::Ability_Combat_Primary, EProtoCancelPriority::Combo);
 	}
 }
 
@@ -206,7 +290,22 @@ void AProtoPlayerController::UpdateCharacterAimRotation(float DeltaTime)
 	{
 		const FRotator TargetRot = FlatDir.Rotation();
 		const FRotator Smoothed = FMath::RInterpTo(ProtoChar->GetActorRotation(), TargetRot, DeltaTime, 18.0f);
-		ProtoChar->SetActorRotation(FRotator(0.0, Smoothed.Yaw, 0.0));
+		const float NewYaw = FRotator::NormalizeAxis(Smoothed.Yaw);
+		ProtoChar->SetActorRotation(FRotator(0.0, NewYaw, 0.0));
+		ServerAuthoritativeAimDir = FRotator(0.0, NewYaw, 0.0).Vector().GetSafeNormal2D();
+
+		// Replicate client aim yaw to Listen Server (throttled to <= 20 Hz and >= 1.5 deg change)
+		if (!HasAuthority())
+		{
+			const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+			const float YawDelta = FMath::Abs(FRotator::NormalizeAxis(NewYaw - LastSentAimYawDeg));
+			if ((Now - LastAimRpcSentTimeSec) >= 0.05 && YawDelta >= 1.5f)
+			{
+				LastSentAimYawDeg = NewYaw;
+				LastAimRpcSentTimeSec = Now;
+				ServerUpdateAimYaw(NewYaw);
+			}
+		}
 	}
 }
 

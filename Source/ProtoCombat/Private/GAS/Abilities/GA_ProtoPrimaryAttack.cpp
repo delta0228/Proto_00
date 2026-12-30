@@ -3,9 +3,9 @@
 #include "GAS/Abilities/GA_ProtoPrimaryAttack.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
+#include "Character/ProtoPlayerController.h"
 #include "Combat/ProtoDamageExecution.h"
 #include "Combat/ProtoHitboxLibrary.h"
-#include "Combat/ProtoPoiseComponent.h"
 #include "Data/ProtoSkillDataAsset.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -61,7 +61,7 @@ void UGA_ProtoPrimaryAttack::ActivateAbility(
 	CurrentPhase = EProtoSkillPhase::Windup;
 
 	float AttackSpeed = 1.0f;
-	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	if (UProtoAbilitySystemComponent* ASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
 	{
 		if (const UProtoAttributeSet* Attrs = ASC->GetSet<UProtoAttributeSet>())
 		{
@@ -73,7 +73,7 @@ void UGA_ProtoPrimaryAttack::ActivateAbility(
 				return;
 			}
 		}
-		ASC->AddLooseGameplayTag(ProtoGameplayTags::State_Cancel_AllowDodge);
+		ASC->SetReplicatedStateTag(ProtoGameplayTags::State_Cancel_AllowDodge, true);
 	}
 
 	float WindupSec = 0.18f;
@@ -146,13 +146,36 @@ void UGA_ProtoPrimaryAttack::ExecuteActiveHitboxSweep()
 		Spec.CollisionChannel = FName(TEXT("ECC_EnemyTarget"));
 	}
 
+	// Use server-authoritative cursor aim forward synced from client RPC
+	FVector AimForward = Avatar->GetActorForwardVector().GetSafeNormal2D();
+	if (const APawn* AvatarPawn = Cast<APawn>(Avatar))
+	{
+		if (const AProtoPlayerController* PC = Cast<AProtoPlayerController>(AvatarPawn->GetController()))
+		{
+			AimForward = PC->GetAuthoritativeAimForward();
+		}
+	}
+
 	TArray<AActor*> Ignored{ Avatar };
 	TArray<AActor*> HitActors;
-	UProtoHitboxLibrary::EvaluateActorsInHitbox(Avatar, Avatar->GetActorLocation(), Avatar->GetActorForwardVector(), Spec, Ignored, HitActors);
+	UProtoHitboxLibrary::EvaluateActorsInHitbox(Avatar, Avatar->GetActorLocation(), AimForward, Spec, Ignored, HitActors);
 
-	const UProtoAttributeSet* SourceAttrs = GetAbilitySystemComponentFromActorInfo()
-		? GetAbilitySystemComponentFromActorInfo()->GetSet<UProtoAttributeSet>()
-		: nullptr;
+	UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo();
+	const UProtoAttributeSet* SourceAttrs = SourceASC ? SourceASC->GetSet<UProtoAttributeSet>() : nullptr;
+
+	// Extract base physical damage from SkillData StatModifiers if present
+	float BasePhysDamage = 32.0f;
+	if (SkillData)
+	{
+		for (const FProtoStatModifier& Mod : SkillData->StatModifiers)
+		{
+			if (Mod.Operation == EProtoStatModOp::Base && Mod.Value > 0.0f)
+			{
+				BasePhysDamage = Mod.Value;
+				break;
+			}
+		}
+	}
 
 	for (AActor* Target : HitActors)
 	{
@@ -162,48 +185,29 @@ void UGA_ProtoPrimaryAttack::ExecuteActiveHitboxSweep()
 		{
 			continue;
 		}
-		UProtoAttributeSet* TargetAttrs = const_cast<UProtoAttributeSet*>(TargetASC->GetSet<UProtoAttributeSet>());
-		if (!TargetAttrs)
-		{
-			continue;
-		}
 
-		FProtoDamageEvalInput EvalIn;
-		EvalIn.WeaponBaseDamage = 32.0f;
-		EvalIn.DamageCategory = Spec.DamageCategory;
-		EvalIn.bTargetEvading = TargetASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading);
-		EvalIn.CritChance = SkillData ? SkillData->BaseCritChance : (SourceAttrs ? SourceAttrs->GetCritChance() : 0.05f);
-		EvalIn.CritMultiplier = SkillData ? SkillData->BaseCritMultiplier : (SourceAttrs ? SourceAttrs->GetCritMultiplier() : 2.0f);
-		EvalIn.CritRoll = FMath::FRand();
-		EvalIn.TargetArmour = TargetAttrs->GetArmour();
-		EvalIn.TargetLightResist = TargetAttrs->GetLightningResist();
-		EvalIn.TargetColdResist = TargetAttrs->GetColdResist();
-		EvalIn.TargetFireResist = TargetAttrs->GetFireResist();
-		EvalIn.TargetChaosResist = TargetAttrs->GetChaosResist();
-		EvalIn.TargetCurrentES = TargetAttrs->GetEnergyShield();
-		EvalIn.TargetCurrentHP = TargetAttrs->GetHealth();
-		EvalIn.BasePoiseDamage = SkillData ? SkillData->PoiseDamage : 18.0f;
-		EvalIn.bIsMeleeHit = (Spec.DamageCategory == EProtoDamageCategory::Strike || Spec.DamageCategory == EProtoDamageCategory::Slam);
+		// Route strictly through GAS UGE_ProtoDamage -> UProtoDamageExecution (no direct SetHealth bypass)
+		FProtoDamageApplyParams DmgParams;
+		DmgParams.PhysicalDamage = BasePhysDamage;
+		DmgParams.DamageCategory = Spec.DamageCategory;
+		DmgParams.bIsMeleeHit = (Spec.DamageCategory == EProtoDamageCategory::Strike || Spec.DamageCategory == EProtoDamageCategory::Slam);
+		DmgParams.bEvadeableByDodgeRoll = (Spec.DamageCategory == EProtoDamageCategory::Strike || Spec.DamageCategory == EProtoDamageCategory::Projectile);
+		DmgParams.CritChance = SkillData ? SkillData->BaseCritChance : (SourceAttrs ? SourceAttrs->GetCritChance() : 0.05f);
+		DmgParams.CritMultiplier = SkillData ? SkillData->BaseCritMultiplier : (SourceAttrs ? SourceAttrs->GetCritMultiplier() : 2.0f);
+		DmgParams.PoiseDamage = SkillData ? SkillData->PoiseDamage : 18.0f;
+		DmgParams.InstigatorActor = Avatar;
+		DmgParams.SourceDataObject = SkillData;
 
-		const FProtoDamageEvalResult EvalOut = UProtoDamageExecution::EvaluateEightStageDamage(EvalIn);
-		if (!EvalOut.bWasEvaded)
-		{
-			TargetAttrs->SetEnergyShield(FMath::Max(0.0f, TargetAttrs->GetEnergyShield() - EvalOut.DamageToES));
-			TargetAttrs->SetHealth(FMath::Max(0.0f, TargetAttrs->GetHealth() - EvalOut.DamageToHP));
-			if (UProtoPoiseComponent* PoiseComp = Target->FindComponentByClass<UProtoPoiseComponent>())
-			{
-				PoiseComp->AddHeavyStunBuildup(EvalOut.ComputedPoiseBuildup);
-			}
-		}
+		UProtoDamageExecution::ApplyDamageEffect(SourceASC, TargetASC, DmgParams);
 	}
 }
 
 void UGA_ProtoPrimaryAttack::OnActiveFinished()
 {
 	CurrentPhase = EProtoSkillPhase::Recovery;
-	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	if (UProtoAbilitySystemComponent* ASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
 	{
-		ASC->AddLooseGameplayTag(ProtoGameplayTags::State_Cancel_AllowMove);
+		ASC->SetReplicatedStateTag(ProtoGameplayTags::State_Cancel_AllowMove, true);
 	}
 
 	if (UWorld* World = GetWorld())
@@ -234,10 +238,10 @@ void UGA_ProtoPrimaryAttack::EndAbility(
 		World->GetTimerManager().ClearTimer(PhaseTimerHandle);
 	}
 
-	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	if (UProtoAbilitySystemComponent* ASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
 	{
-		ASC->RemoveLooseGameplayTag(ProtoGameplayTags::State_Cancel_AllowDodge);
-		ASC->RemoveLooseGameplayTag(ProtoGameplayTags::State_Cancel_AllowMove);
+		ASC->SetReplicatedStateTag(ProtoGameplayTags::State_Cancel_AllowDodge, false);
+		ASC->SetReplicatedStateTag(ProtoGameplayTags::State_Cancel_AllowMove, false);
 	}
 
 	CurrentPhase = EProtoSkillPhase::Idle;

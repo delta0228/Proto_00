@@ -98,10 +98,10 @@ void UGA_ProtoDodgeRoll::ActivateAbility(
 	ComputeScaledDodgeMetrics(MoveMultM, RollMultR, ActionMultS, AddDistM, DistanceCm, DurationSec);
 	MoveComp->StartDodgeRoll(DodgeDir, DistanceCm, DurationSec);
 
-	// Grant State.Combat.Evading strictly for [0.000, 0.529]
-	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	// Grant replicated State.Combat.Evading strictly for [0.000, 0.529]
+	if (UProtoAbilitySystemComponent* ProtoASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
 	{
-		ASC->AddLooseGameplayTag(ProtoGameplayTags::State_Combat_Evading);
+		ProtoASC->SetReplicatedStateTag(ProtoGameplayTags::State_Combat_Evading, true);
 		bEvadingTagApplied = true;
 	}
 
@@ -128,9 +128,9 @@ void UGA_ProtoDodgeRoll::OnEvadeWindowExpired()
 {
 	if (bEvadingTagApplied)
 	{
-		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+		if (UProtoAbilitySystemComponent* ProtoASC = Cast<UProtoAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
 		{
-			ASC->RemoveLooseGameplayTag(ProtoGameplayTags::State_Combat_Evading);
+			ProtoASC->SetReplicatedStateTag(ProtoGameplayTags::State_Combat_Evading, false);
 		}
 		bEvadingTagApplied = false;
 	}

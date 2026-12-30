@@ -1,6 +1,7 @@
 // Copyright Proto_00. All Rights Reserved.
 
 #include "Combat/ProtoHitboxLibrary.h"
+#include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -21,11 +22,36 @@ static FVector ComputeWorldCenter(const FVector& Origin, const FVector& Forward2
 		+ FVector(0.0, 0.0, Spec.OffsetCm.Z);
 }
 
+static float PointToSegmentDistSq2D(const FVector2D& P, const FVector2D& A, const FVector2D& B)
+{
+	const FVector2D AB = B - A;
+	const float LenSq = AB.SizeSquared();
+	if (LenSq <= KINDA_SMALL_NUMBER)
+	{
+		return FVector2D::DistSquared(P, A);
+	}
+	const float T = FMath::Clamp(FVector2D::DotProduct(P - A, AB) / LenSq, 0.0f, 1.0f);
+	const FVector2D Closest = A + AB * T;
+	return FVector2D::DistSquared(P, Closest);
+}
+
 bool UProtoHitboxLibrary::EvaluatePointInHitbox(
 	const FVector& Origin,
 	const FVector& ForwardDir,
 	const FProtoHitboxSpec& Spec,
 	const FVector& TestPoint,
+	float VerticalHalfHeightCm)
+{
+	return EvaluateCapsuleInHitbox(Origin, ForwardDir, Spec, TestPoint, 0.0f, 0.0f, VerticalHalfHeightCm);
+}
+
+bool UProtoHitboxLibrary::EvaluateCapsuleInHitbox(
+	const FVector& Origin,
+	const FVector& ForwardDir,
+	const FProtoHitboxSpec& Spec,
+	const FVector& TargetCenter,
+	float TargetCapsuleRadiusCm,
+	float TargetCapsuleHalfHeightCm,
 	float VerticalHalfHeightCm)
 {
 	FVector Fwd2D(ForwardDir.X, ForwardDir.Y, 0.0);
@@ -36,49 +62,81 @@ bool UProtoHitboxLibrary::EvaluatePointInHitbox(
 	const FVector Right2D(-Fwd2D.Y, Fwd2D.X, 0.0);
 	const FVector Center = ComputeWorldCenter(Origin, Fwd2D, Spec);
 
-	const FVector Delta = TestPoint - Center;
-	if (FMath::Abs(Delta.Z) > VerticalHalfHeightCm)
+	const float RTarget = FMath::Max(0.0f, TargetCapsuleRadiusCm);
+	const float HTarget = FMath::Max(0.0f, TargetCapsuleHalfHeightCm);
+
+	const FVector Delta = TargetCenter - Center;
+	if (FMath::Abs(Delta.Z) > (VerticalHalfHeightCm + HTarget))
 	{
 		return false;
 	}
 
 	const FVector Delta2D(Delta.X, Delta.Y, 0.0);
-	const float DistSq = Delta2D.SizeSquared();
+	const float Dist = Delta2D.Size();
 
 	switch (Spec.Shape)
 	{
 	case EProtoHitboxShape::Circle:
-		return DistSq <= FMath::Square(Spec.RadiusCm);
+		return Dist <= (Spec.RadiusCm + RTarget);
 
 	case EProtoHitboxShape::DonutRing:
 	{
-		const float InnerSq = FMath::Square(FMath::Max(0.0f, Spec.InnerRadiusCm));
-		const float OuterSq = FMath::Square(FMath::Max(Spec.InnerRadiusCm, Spec.RadiusCm));
-		return DistSq >= InnerSq && DistSq <= OuterSq;
+		const float InnerR = FMath::Max(0.0f, Spec.InnerRadiusCm);
+		const float OuterR = FMath::Max(InnerR, Spec.RadiusCm);
+		return (Dist + RTarget) >= InnerR && (Dist - RTarget) <= OuterR;
 	}
 
 	case EProtoHitboxShape::Cone:
 	{
-		if (DistSq > FMath::Square(Spec.RadiusCm))
+		if (Dist > (Spec.RadiusCm + RTarget))
 		{
 			return false;
 		}
-		if (DistSq <= KINDA_SMALL_NUMBER)
+		if (Dist <= RTarget + KINDA_SMALL_NUMBER)
 		{
 			return true;
 		}
-		const FVector DirToTarget = Delta2D / FMath::Sqrt(DistSq);
-		const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(Spec.HalfAngleDeg, 0.0f, 180.0f)));
-		return FVector::DotProduct(Fwd2D, DirToTarget) >= CosHalfAngle;
+
+		// Local 2D coordinates: X = along Forward, Y = along Right
+		const float LocalX = FVector::DotProduct(Delta2D, Fwd2D);
+		const float LocalY = FVector::DotProduct(Delta2D, Right2D);
+		const float HalfAngleRad = FMath::DegreesToRadians(FMath::Clamp(Spec.HalfAngleDeg, 0.0f, 180.0f));
+		const float CosHalf = FMath::Cos(HalfAngleRad);
+
+		// Center lies directly inside the cone sector
+		if (LocalX >= 0.0f && (LocalX / Dist) >= CosHalf && Dist <= Spec.RadiusCm)
+		{
+			return true;
+		}
+
+		// Check if target capsule disk intersects either cone boundary ray segment [0, RadiusCm]
+		const FVector2D TargetLocal(LocalX, LocalY);
+		const FVector2D OriginLocal(0.0f, 0.0f);
+		const FVector2D LeftTip(CosHalf * Spec.RadiusCm, -FMath::Sin(HalfAngleRad) * Spec.RadiusCm);
+		const FVector2D RightTip(CosHalf * Spec.RadiusCm, FMath::Sin(HalfAngleRad) * Spec.RadiusCm);
+
+		const float RSq = FMath::Square(RTarget);
+		if (PointToSegmentDistSq2D(TargetLocal, OriginLocal, LeftTip) <= RSq
+			|| PointToSegmentDistSq2D(TargetLocal, OriginLocal, RightTip) <= RSq)
+		{
+			return true;
+		}
+
+		// Check outer arc intersection when angle is inside cone but center is between RadiusCm and RadiusCm + RTarget
+		return (LocalX / Dist) >= CosHalf && Dist <= (Spec.RadiusCm + RTarget);
 	}
 
 	case EProtoHitboxShape::LineBox:
 	{
 		const float LocalFwd = FVector::DotProduct(Delta2D, Fwd2D);
 		const float LocalRight = FVector::DotProduct(Delta2D, Right2D);
-		return LocalFwd >= 0.0f
-			&& LocalFwd <= Spec.LengthCm
-			&& FMath::Abs(LocalRight) <= (Spec.WidthCm * 0.5f);
+		const float HalfWidth = Spec.WidthCm * 0.5f;
+
+		const float ClampedX = FMath::Clamp(LocalFwd, 0.0f, Spec.LengthCm);
+		const float ClampedY = FMath::Clamp(LocalRight, -HalfWidth, HalfWidth);
+		const float DX = LocalFwd - ClampedX;
+		const float DY = LocalRight - ClampedY;
+		return (DX * DX + DY * DY) <= FMath::Square(RTarget);
 	}
 
 	default:
@@ -113,7 +171,8 @@ void UProtoHitboxLibrary::EvaluateActorsInHitbox(
 	{
 		BroadRadius = FMath::Sqrt(FMath::Square(Spec.LengthCm) + FMath::Square(Spec.WidthCm * 0.5f));
 	}
-	BroadRadius = FMath::Max(BroadRadius, 50.0f) + 60.0f;
+	// Pad broadphase radius by +160 cm so large bosses (95+ cm capsule radius) are never culled early
+	BroadRadius = FMath::Max(BroadRadius, 50.0f) + 160.0f;
 
 	TArray<FOverlapResult> Overlaps;
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ProtoHitboxEval), false);
@@ -136,7 +195,20 @@ void UProtoHitboxLibrary::EvaluateActorsInHitbox(
 		{
 			continue;
 		}
-		if (EvaluatePointInHitbox(Origin, Fwd2D, Spec, Candidate->GetActorLocation()))
+
+		float TargetRadius = 0.0f;
+		float TargetHalfHeight = 0.0f;
+		if (const UCapsuleComponent* Capsule = Candidate->FindComponentByClass<UCapsuleComponent>())
+		{
+			TargetRadius = Capsule->GetScaledCapsuleRadius();
+			TargetHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+		}
+		else
+		{
+			Candidate->GetSimpleCollisionCylinder(TargetRadius, TargetHalfHeight);
+		}
+
+		if (EvaluateCapsuleInHitbox(Origin, Fwd2D, Spec, Candidate->GetActorLocation(), TargetRadius, TargetHalfHeight))
 		{
 			UniqueHits.Add(Candidate);
 			OutHitActors.Add(Candidate);

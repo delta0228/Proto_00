@@ -2,9 +2,23 @@
 
 #include "Combat/ProtoDamageExecution.h"
 #include "AbilitySystemComponent.h"
+#include "Character/ProtoPlayerCharacter.h"
 #include "Combat/ProtoPoiseComponent.h"
+#include "Data/ProtoBossAttackSpec.h"
+#include "Data/ProtoSkillDataAsset.h"
+#include "Engine/World.h"
 #include "GAS/ProtoAttributeSet.h"
 #include "ProtoGameplayTags.h"
+
+namespace ProtoDamageCallerKeys
+{
+	static const FName DamageCategory(TEXT("Proto.Damage.Category"));
+	static const FName IsMelee(TEXT("Proto.Damage.IsMelee"));
+	static const FName Evadeable(TEXT("Proto.Damage.Evadeable"));
+	static const FName CritChance(TEXT("Proto.Damage.CritChance"));
+	static const FName CritMult(TEXT("Proto.Damage.CritMult"));
+	static const FName PoiseDamage(TEXT("Proto.Damage.PoiseDamage"));
+}
 
 namespace
 {
@@ -60,6 +74,67 @@ UProtoDamageExecution::UProtoDamageExecution()
 	RelevantAttributesToCapture.Add(DamageStatics().ArmourDef);
 	RelevantAttributesToCapture.Add(DamageStatics().EnergyShieldDef);
 	RelevantAttributesToCapture.Add(DamageStatics().HealthDef);
+}
+
+UGE_ProtoDamage::UGE_ProtoDamage()
+{
+	DurationPolicy = EGameplayEffectDurationType::Instant;
+
+	FGameplayEffectExecutionDefinition ExecDef;
+	ExecDef.CalculationClass = UProtoDamageExecution::StaticClass();
+	Executions.Add(ExecDef);
+}
+
+bool UProtoDamageExecution::ApplyDamageEffect(
+	UAbilitySystemComponent* SourceASC,
+	UAbilitySystemComponent* TargetASC,
+	const FProtoDamageApplyParams& Params)
+{
+	if (!TargetASC || !TargetASC->IsOwnerActorAuthoritative())
+	{
+		return false;
+	}
+
+	UAbilitySystemComponent* SpecBuilderASC = SourceASC ? SourceASC : TargetASC;
+	FGameplayEffectContextHandle Context = SpecBuilderASC->MakeEffectContext();
+	if (Params.InstigatorActor)
+	{
+		Context.AddInstigator(Params.InstigatorActor, Params.InstigatorActor);
+	}
+	if (Params.SourceDataObject)
+	{
+		Context.AddSourceObject(Params.SourceDataObject);
+	}
+
+	FGameplayEffectSpecHandle SpecHandle = SpecBuilderASC->MakeOutgoingSpec(UGE_ProtoDamage::StaticClass(), 1.0f, Context);
+	if (!SpecHandle.IsValid() || !SpecHandle.Data.IsValid())
+	{
+		return false;
+	}
+
+	FGameplayEffectSpec& Spec = *SpecHandle.Data.Get();
+	Spec.SetSetByCallerMagnitude(ProtoGameplayTags::Damage_Physical, Params.PhysicalDamage);
+	Spec.SetSetByCallerMagnitude(ProtoGameplayTags::Damage_Lightning, Params.LightningDamage);
+	Spec.SetSetByCallerMagnitude(ProtoGameplayTags::Damage_Cold, Params.ColdDamage);
+	Spec.SetSetByCallerMagnitude(ProtoGameplayTags::Damage_Fire, Params.FireDamage);
+	Spec.SetSetByCallerMagnitude(ProtoGameplayTags::Damage_Chaos, Params.ChaosDamage);
+
+	Spec.SetSetByCallerMagnitude(ProtoDamageCallerKeys::DamageCategory, static_cast<float>(Params.DamageCategory));
+	Spec.SetSetByCallerMagnitude(ProtoDamageCallerKeys::IsMelee, Params.bIsMeleeHit ? 1.0f : 0.0f);
+	Spec.SetSetByCallerMagnitude(ProtoDamageCallerKeys::Evadeable, Params.bEvadeableByDodgeRoll ? 1.0f : 0.0f);
+	Spec.SetSetByCallerMagnitude(ProtoDamageCallerKeys::CritChance, Params.CritChance);
+	Spec.SetSetByCallerMagnitude(ProtoDamageCallerKeys::CritMult, Params.CritMultiplier);
+	Spec.SetSetByCallerMagnitude(ProtoDamageCallerKeys::PoiseDamage, Params.PoiseDamage);
+
+	if (SourceASC)
+	{
+		SourceASC->ApplyGameplayEffectSpecToTarget(Spec, TargetASC);
+	}
+	else
+	{
+		TargetASC->ApplyGameplayEffectSpecToSelf(Spec);
+	}
+	return true;
 }
 
 FProtoDamageEvalResult UProtoDamageExecution::EvaluateEightStageDamage(const FProtoDamageEvalInput& Input)
@@ -177,6 +252,14 @@ void UProtoDamageExecution::Execute_Implementation(
 	Input.FlatCold = Spec.GetSetByCallerMagnitude(ProtoGameplayTags::Damage_Cold, false, 0.0f);
 	Input.FlatFire = Spec.GetSetByCallerMagnitude(ProtoGameplayTags::Damage_Fire, false, 0.0f);
 	Input.FlatChaos = Spec.GetSetByCallerMagnitude(ProtoGameplayTags::Damage_Chaos, false, 0.0f);
+
+	const int32 RawCat = FMath::RoundToInt(Spec.GetSetByCallerMagnitude(ProtoDamageCallerKeys::DamageCategory, false, static_cast<float>(EProtoDamageCategory::Strike)));
+	Input.DamageCategory = static_cast<EProtoDamageCategory>(FMath::Clamp(RawCat, 0, static_cast<int32>(EProtoDamageCategory::DoT)));
+	Input.bIsMeleeHit = Spec.GetSetByCallerMagnitude(ProtoDamageCallerKeys::IsMelee, false, 1.0f) > 0.5f;
+	const bool bEvadeableBySpec = Spec.GetSetByCallerMagnitude(ProtoDamageCallerKeys::Evadeable, false, 1.0f) > 0.5f;
+	Input.CritChance = Spec.GetSetByCallerMagnitude(ProtoDamageCallerKeys::CritChance, false, 0.05f);
+	Input.CritMultiplier = Spec.GetSetByCallerMagnitude(ProtoDamageCallerKeys::CritMult, false, 2.0f);
+	Input.BasePoiseDamage = Spec.GetSetByCallerMagnitude(ProtoDamageCallerKeys::PoiseDamage, false, 0.0f);
 	Input.CritRoll = FMath::FRand();
 
 	ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(DamageStatics().ArmourDef, EvalParams, Input.TargetArmour);
@@ -185,7 +268,7 @@ void UProtoDamageExecution::Execute_Implementation(
 
 	if (TargetASC)
 	{
-		Input.bTargetEvading = TargetASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading);
+		Input.bTargetEvading = bEvadeableBySpec && TargetASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading);
 		if (const UProtoAttributeSet* TargetAttrs = TargetASC->GetSet<UProtoAttributeSet>())
 		{
 			Input.TargetLightResist = TargetAttrs->GetLightningResist();
@@ -196,6 +279,29 @@ void UProtoDamageExecution::Execute_Implementation(
 	}
 
 	const FProtoDamageEvalResult Result = EvaluateEightStageDamage(Input);
+
+	AActor* TargetAvatar = TargetASC ? TargetASC->GetAvatarActor() : nullptr;
+	if (AProtoPlayerCharacter* PlayerTarget = Cast<AProtoPlayerCharacter>(TargetAvatar))
+	{
+		const FGameplayEffectContextHandle& Ctx = Spec.GetContext();
+		FProtoDamageLogEntry LogEntry;
+		LogEntry.TimestampSec = PlayerTarget->GetWorld() ? PlayerTarget->GetWorld()->GetTimeSeconds() : 0.0;
+		LogEntry.SourceName = Ctx.GetInstigator() ? Ctx.GetInstigator()->GetName() : TEXT("Unknown");
+		if (const UDA_BossAttackSpec* BossSpec = Cast<UDA_BossAttackSpec>(Ctx.GetSourceObject()))
+		{
+			LogEntry.AttackId = BossSpec->AttackId;
+		}
+		else if (const UProtoSkillDataAsset* SkillSpec = Cast<UProtoSkillDataAsset>(Ctx.GetSourceObject()))
+		{
+			LogEntry.AttackId = SkillSpec->SkillId;
+		}
+		LogEntry.DamageToES = Result.DamageToES;
+		LogEntry.DamageToHP = Result.DamageToHP;
+		LogEntry.bWasCrit = Result.bWasCrit;
+		LogEntry.bWasEvaded = Result.bWasEvaded;
+		PlayerTarget->RecordDamageLog(LogEntry);
+	}
+
 	if (Result.bWasEvaded)
 	{
 		return;
@@ -212,11 +318,15 @@ void UProtoDamageExecution::Execute_Implementation(
 			FGameplayModifierEvaluatedData(UProtoAttributeSet::GetHealthAttribute(), EGameplayModOp::Additive, -Result.DamageToHP));
 	}
 
-	if (TargetASC && TargetASC->GetAvatarActor())
+	if (TargetAvatar)
 	{
-		if (UProtoPoiseComponent* PoiseComp = TargetASC->GetAvatarActor()->FindComponentByClass<UProtoPoiseComponent>())
+		if (UProtoPoiseComponent* PoiseComp = TargetAvatar->FindComponentByClass<UProtoPoiseComponent>())
 		{
 			PoiseComp->AddHeavyStunBuildup(Result.ComputedPoiseBuildup);
+		}
+		if (AProtoPlayerCharacter* PlayerTarget = Cast<AProtoPlayerCharacter>(TargetAvatar))
+		{
+			PlayerTarget->NotifyServerDamageTaken(Input.DamageCategory);
 		}
 	}
 }

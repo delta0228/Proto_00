@@ -90,3 +90,22 @@ bool UProtoAbilitySystemComponent::CanEvadeDamageCategory(EProtoDamageCategory C
 	// ADR Lock: [0.000, 0.529] Dodge Roll evades Strike & Projectile only; GroundAoE/Slam/DoT must be exited physically.
 	return Category == EProtoDamageCategory::Strike || Category == EProtoDamageCategory::Projectile;
 }
+
+void UProtoAbilitySystemComponent::SetReplicatedStateTag(const FGameplayTag& Tag, bool bEnabled)
+{
+	if (!Tag.IsValid())
+	{
+		return;
+	}
+
+	if (IsOwnerActorAuthoritative())
+	{
+		// UE 5.9 native replicated loose tag API: replicates tag & count to all clients
+		SetLooseGameplayTagCount(Tag, bEnabled ? 1 : 0, EGameplayTagReplicationState::TagAndCountToAll);
+	}
+	else
+	{
+		// Local prediction only on AutonomousProxy; server authoritative replicated tag reconciles state.
+		SetLooseGameplayTagCount(Tag, bEnabled ? 1 : 0, EGameplayTagReplicationState::None);
+	}
+}

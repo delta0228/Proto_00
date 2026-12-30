@@ -9,8 +9,8 @@
 
 /**
  * Single Source of Truth Hitbox Evaluator (MASTER_SPEC.md Section 3 & EXECUTION_PLAN.md 2.3).
- * Guarantees 0 cm discrepancy between server hit evaluation and telegraph decals/VFX
- * for all 4 SSOT shapes: Circle, Cone, LineBox, DonutRing.
+ * Supports both exact point checks and capsule-radius-aware actor checks so large bosses (450 cm / 95 cm radius)
+ * never suffer false misses at capsule perimeter.
  */
 UCLASS()
 class PROTOCOMBAT_API UProtoHitboxLibrary : public UBlueprintFunctionLibrary
@@ -27,7 +27,18 @@ public:
 		const FVector& TestPoint,
 		float VerticalHalfHeightCm = 220.0f);
 
-	/** Evaluates all valid overlapping actors in world space using Spec's exact geometry & channel. */
+	/** Capsule-aware containment check (accounts for TargetCapsuleRadiusCm & TargetCapsuleHalfHeightCm). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat|Hitbox")
+	static bool EvaluateCapsuleInHitbox(
+		const FVector& Origin,
+		const FVector& ForwardDir,
+		const FProtoHitboxSpec& Spec,
+		const FVector& TargetCenter,
+		float TargetCapsuleRadiusCm,
+		float TargetCapsuleHalfHeightCm = 90.0f,
+		float VerticalHalfHeightCm = 220.0f);
+
+	/** Evaluates all valid overlapping actors in world space using Spec's exact geometry, channel & target capsules. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Combat|Hitbox", meta = (WorldContext = "WorldContextObject"))
 	static void EvaluateActorsInHitbox(
 		const UObject* WorldContextObject,

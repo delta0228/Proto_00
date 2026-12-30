@@ -4,10 +4,8 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "Combat/ProtoDamageExecution.h"
-#include "Combat/ProtoPoiseComponent.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
-#include "GAS/ProtoAttributeSet.h"
 #include "ProtoGameplayTags.h"
 
 AProtoProjectile::AProtoProjectile()
@@ -67,42 +65,29 @@ void AProtoProjectile::OnProjectileHit(
 		{
 			if (UAbilitySystemComponent* TargetASC = TargetASI->GetAbilitySystemComponent())
 			{
-				if (UProtoAttributeSet* TargetAttrs = const_cast<UProtoAttributeSet*>(TargetASC->GetSet<UProtoAttributeSet>()))
+				UAbilitySystemComponent* SourceASC = nullptr;
+				if (const IAbilitySystemInterface* SrcASI = Cast<IAbilitySystemInterface>(GetInstigator()))
 				{
-					FProtoDamageEvalInput EvalIn;
-					EvalIn.DamageCategory = EProtoDamageCategory::Projectile;
-					EvalIn.bIsMeleeHit = false;
-					EvalIn.bTargetEvading = TargetASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading);
-					EvalIn.BasePoiseDamage = PoiseDamage;
-					EvalIn.TargetArmour = TargetAttrs->GetArmour();
-					EvalIn.TargetLightResist = TargetAttrs->GetLightningResist();
-					EvalIn.TargetColdResist = TargetAttrs->GetColdResist();
-					EvalIn.TargetFireResist = TargetAttrs->GetFireResist();
-					EvalIn.TargetChaosResist = TargetAttrs->GetChaosResist();
-					EvalIn.TargetCurrentES = TargetAttrs->GetEnergyShield();
-					EvalIn.TargetCurrentHP = TargetAttrs->GetHealth();
-					EvalIn.CritRoll = FMath::FRand();
-
-					switch (DamageType)
-					{
-					case EProtoDamageType::Lightning: EvalIn.FlatLightning = BaseDamage; break;
-					case EProtoDamageType::Cold:      EvalIn.FlatCold = BaseDamage; break;
-					case EProtoDamageType::Fire:      EvalIn.FlatFire = BaseDamage; break;
-					case EProtoDamageType::Chaos:     EvalIn.FlatChaos = BaseDamage; break;
-					default:                          EvalIn.WeaponBaseDamage = BaseDamage; break;
-					}
-
-					const FProtoDamageEvalResult EvalOut = UProtoDamageExecution::EvaluateEightStageDamage(EvalIn);
-					if (!EvalOut.bWasEvaded)
-					{
-						TargetAttrs->SetEnergyShield(FMath::Max(0.0f, TargetAttrs->GetEnergyShield() - EvalOut.DamageToES));
-						TargetAttrs->SetHealth(FMath::Max(0.0f, TargetAttrs->GetHealth() - EvalOut.DamageToHP));
-						if (UProtoPoiseComponent* PoiseComp = OtherActor->FindComponentByClass<UProtoPoiseComponent>())
-						{
-							PoiseComp->AddHeavyStunBuildup(EvalOut.ComputedPoiseBuildup);
-						}
-					}
+					SourceASC = SrcASI->GetAbilitySystemComponent();
 				}
+
+				// Route strictly through GAS UGE_ProtoDamage -> UProtoDamageExecution
+				FProtoDamageApplyParams DmgParams;
+				DmgParams.DamageCategory = EProtoDamageCategory::Projectile;
+				DmgParams.bIsMeleeHit = false;
+				DmgParams.bEvadeableByDodgeRoll = true;
+				DmgParams.PoiseDamage = PoiseDamage;
+				DmgParams.InstigatorActor = GetInstigator() ? static_cast<AActor*>(GetInstigator()) : GetOwner();
+				switch (DamageType)
+				{
+				case EProtoDamageType::Lightning: DmgParams.LightningDamage = BaseDamage; break;
+				case EProtoDamageType::Cold:      DmgParams.ColdDamage = BaseDamage; break;
+				case EProtoDamageType::Fire:      DmgParams.FireDamage = BaseDamage; break;
+				case EProtoDamageType::Chaos:     DmgParams.ChaosDamage = BaseDamage; break;
+				default:                          DmgParams.PhysicalDamage = BaseDamage; break;
+				}
+
+				UProtoDamageExecution::ApplyDamageEffect(SourceASC, TargetASC, DmgParams);
 			}
 		}
 	}

@@ -8,7 +8,27 @@
 #include "HAL/PlatformTime.h"
 #include "NiagaraComponent.h"
 #include "RHI.h"
-#include "UObject/UObjectIterator.h"
+
+void UProtoTelemetrySubsystem::RegisterParticleComponent(const UNiagaraComponent* Component)
+{
+	if (IsValid(Component))
+	{
+		RegisteredParticles.Add(Component);
+	}
+}
+
+void UProtoTelemetrySubsystem::UnregisterParticleComponent(const UNiagaraComponent* Component)
+{
+	if (Component)
+	{
+		RegisteredParticles.Remove(Component);
+	}
+}
+
+void UProtoTelemetrySubsystem::AddManualActiveParticleCount(int32 Delta)
+{
+	ManualActiveParticleCount = FMath::Max(0, ManualActiveParticleCount + Delta);
+}
 
 void UProtoTelemetrySubsystem::Tick(float DeltaTime)
 {
@@ -28,7 +48,7 @@ void UProtoTelemetrySubsystem::Tick(float DeltaTime)
 	LatestSnapshot.CpuMs = SmoothedCpuMs;
 	LatestSnapshot.GpuMs = SmoothedGpuMs;
 
-	// Throttle heavier world queries to 4 Hz while keeping CPU/GPU smooth every frame
+	// Throttle heavier queries to 4 Hz while keeping CPU/GPU smooth every frame
 	AccumulatedTime += DeltaTime;
 	if (AccumulatedTime < 0.25f)
 	{
@@ -52,11 +72,17 @@ void UProtoTelemetrySubsystem::Tick(float DeltaTime)
 		LatestSnapshot.ActiveEnemies = GS->GetActiveEnemyCount();
 	}
 
-	int32 ActiveParticleSystems = 0;
-	for (TObjectIterator<UNiagaraComponent> It; It; ++It)
+	// O(K) over explicitly registered particle components only — zero global TObjectIterator scans
+	int32 ActiveParticleSystems = ManualActiveParticleCount;
+	for (auto It = RegisteredParticles.CreateIterator(); It; ++It)
 	{
-		const UNiagaraComponent* Comp = *It;
-		if (IsValid(Comp) && Comp->GetWorld() == World && Comp->IsActive())
+		const UNiagaraComponent* Comp = It->Get();
+		if (!IsValid(Comp))
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		if (Comp->IsActive())
 		{
 			++ActiveParticleSystems;
 		}
