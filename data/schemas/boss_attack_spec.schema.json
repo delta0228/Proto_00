@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/delta0228/Proto_00/data/schemas/boss_attack_spec.schema.json",
+  "title": "UDA_BossAttackSpec (SSOT)",
+  "description": "1:1 contract matching docs/MASTER_SPEC.md Section 2 & 3: single source of truth for boss attack hitbox, timing, telegraph VFX, ducking audio, and Poise/damage parameters.",
+  "type": "object",
+  "required": [
+    "AttackId",
+    "BossId",
+    "DisplayName",
+    "HitboxSpec",
+    "WindupSec",
+    "ActiveSec",
+    "RecoverySec",
+    "bIsUnblockable",
+    "SidechainDuckingDb",
+    "bEvadeableByDodgeRoll",
+    "BaseDamage",
+    "PoiseDamage",
+    "HeavyStunDurationSec",
+    "bSyncTelegraphToHitbox",
+    "TelegraphDecalAsset",
+    "TelegraphVfxAsset",
+    "AttackSfxEvent"
+  ],
+  "properties": {
+    "AttackId": { "type": "string", "pattern": "^[A-Z0-9_]+$" },
+    "BossId": { "type": "string", "pattern": "^[A-Z0-9_]+$" },
+    "DisplayName": { "type": "string" },
+    "HitboxSpec": { "$ref": "hitbox_spec.schema.json#/$defs/FProtoHitboxSpec" },
+    "WindupSec": { "type": "number", "minimum": 0 },
+    "ActiveSec": { "type": "number", "minimum": 0.01 },
+    "RecoverySec": { "type": "number", "minimum": 0 },
+    "bIsUnblockable": { "type": "boolean", "default": false },
+    "SidechainDuckingDb": {
+      "type": "number",
+      "default": -8.0,
+      "description": "Boss Unblockable audio ducking target (-8 dB)."
+    },
+    "bEvadeableByDodgeRoll": {
+      "type": "boolean",
+      "default": true,
+      "description": "True for Strike/Projectile evaded during [0.000, 0.529] of Dodge Roll."
+    },
+    "BaseDamage": { "type": "number", "minimum": 0 },
+    "PoiseDamage": { "type": "number", "minimum": 0 },
+    "HeavyStunDurationSec": {
+      "type": "number",
+      "minimum": 0,
+      "default": 3.0,
+      "description": "Player hit HeavyStun = 3.0s; Boss self HeavyStun = 6.0s; Normal enemy = 2.0s."
+    },
+    "MaxFreezeElectrocuteConsume": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 3,
+      "description": "Boss cap for Freeze/Electrocute consumption."
+    },
+    "bSyncTelegraphToHitbox": {
+      "type": "boolean",
+      "const": true,
+      "default": true,
+      "description": "Telegraph decal and VFX scale must derive strictly from HitboxSpec."
+    },
+    "TelegraphDecalAsset": { "type": "string", "default": "" },
+    "TelegraphVfxAsset": { "type": "string", "default": "" },
+    "AttackSfxEvent": { "type": "string", "default": "" },
+    "SoundConcurrencyCap": {
+      "type": "integer",
+      "const": 3,
+      "default": 3,
+      "description": "Stop Quietest cap = 3."
+    },
+    "StatModifiers": {
+      "type": "array",
+      "items": { "$ref": "skill_data_asset.schema.json#/$defs/FProtoStatModifier" }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/delta0228/Proto_00/data/schemas/hitbox_spec.schema.json",
+  "title": "FProtoHitboxSpec & Core Combat Enums (SSOT)",
+  "description": "1:1 contract matching docs/MASTER_SPEC.md Section 3: EProtoHitboxShape, EProtoDamageCategory, EProtoTargetingPlane, and FProtoHitboxSpec.",
+  "$defs": {
+    "EProtoHitboxShape": {
+      "type": "string",
+      "enum": ["Circle", "Cone", "LineBox", "DonutRing"]
+    },
+    "EProtoDamageCategory": {
+      "type": "string",
+      "enum": ["Strike", "Projectile", "GroundAoE", "Slam", "DoT"]
+    },
+    "EProtoTargetingPlane": {
+      "type": "string",
+      "enum": ["CursorPlane", "GroundPlane"]
+    },
+    "FVectorCm": {
+      "type": "object",
+      "required": ["X", "Y", "Z"],
+      "properties": {
+        "X": { "type": "number", "default": 0.0 },
+        "Y": { "type": "number", "default": 0.0 },
+        "Z": { "type": "number", "default": 0.0 }
+      },
+      "additionalProperties": false
+    },
+    "FProtoHitboxSpec": {
+      "type": "object",
+      "required": [
+        "Shape",
+        "DamageCategory",
+        "TargetingPlane",
+        "RadiusCm",
+        "InnerRadiusCm",
+        "LengthCm",
+        "WidthCm",
+        "HalfAngleDeg",
+        "OffsetCm"
+      ],
+      "properties": {
+        "Shape": { "$ref": "#/$defs/EProtoHitboxShape" },
+        "DamageCategory": { "$ref": "#/$defs/EProtoDamageCategory" },
+        "TargetingPlane": {
+          "$ref": "#/$defs/EProtoTargetingPlane",
+          "default": "CursorPlane"
+        },
+        "RadiusCm": {
+          "type": "number",
+          "minimum": 0,
+          "default": 200.0,
+          "description": "Outer radius in cm (used by Circle, Cone, DonutRing)."
+        },
+        "InnerRadiusCm": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Inner safe radius in cm (used by DonutRing)."
+        },
+        "LengthCm": {
+          "type": "number",
+          "minimum": 0,
+          "default": 400.0,
+          "description": "Box length along +X Forward in cm (used by LineBox)."
+        },
+        "WidthCm": {
+          "type": "number",
+          "minimum": 0,
+          "default": 120.0,
+          "description": "Box width in cm (used by LineBox)."
+        },
+        "HalfAngleDeg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 180,
+          "default": 45.0,
+          "description": "Cone half-angle in degrees (used by Cone)."
+        },
+        "OffsetCm": {
+          "$ref": "#/$defs/FVectorCm",
+          "description": "Local offset in cm relative to caster or target plane."
+        },
+        "CollisionChannel": {
+          "type": "string",
+          "enum": ["ECC_BossHitbox", "ECC_EnemyTarget", "ECC_SmallEnemy"],
+          "default": "ECC_BossHitbox"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/FProtoHitboxSpec"
+}

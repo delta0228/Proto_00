@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/delta0228/Proto_00/data/schemas/skill_data_asset.schema.json",
+  "title": "UProtoSkillDataAsset & FProtoStatModifier (SSOT)",
+  "description": "1:1 contract matching docs/MASTER_SPEC.md Section 3: UProtoSkillDataAsset and FProtoStatModifier.",
+  "$defs": {
+    "FProtoStatModifier": {
+      "type": "object",
+      "required": ["StatTag", "Operation", "Value", "ConversionTargetTag"],
+      "properties": {
+        "StatTag": {
+          "type": "string",
+          "description": "GameplayTag / stat key (e.g. Damage.Physical, AttackSpeed, CritChance, Armour, Spirit)."
+        },
+        "Operation": {
+          "type": "string",
+          "enum": ["Base", "Flat", "Conversion", "Increased", "More"],
+          "description": "Matches 8-stage ExecCalc order: Base+Flat -> Conversion(Phys->Light->Cold->Fire->Chaos) -> Increased -> More."
+        },
+        "Value": {
+          "type": "number",
+          "default": 0.0
+        },
+        "ConversionTargetTag": {
+          "type": "string",
+          "default": "",
+          "description": "Used only when Operation is Conversion (Phys->Light->Cold->Fire->Chaos)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "required": [
+    "SkillId",
+    "DisplayName",
+    "HitboxSpec",
+    "BaseAttackTimeScale",
+    "UseAttackSpeedScaling",
+    "InputBufferSec",
+    "CancelPriority",
+    "WindupSec",
+    "ActiveSec",
+    "RecoverySec",
+    "ManaCost",
+    "SpiritReservation",
+    "BaseCritChance",
+    "BaseCritMultiplier",
+    "PoiseDamage",
+    "HitstopSec",
+    "CameraShakeDurationSec",
+    "CameraShakeAmplitudeCm",
+    "StatModifiers"
+  ],
+  "properties": {
+    "SkillId": { "type": "string", "pattern": "^[A-Z0-9_]+$" },
+    "DisplayName": { "type": "string" },
+    "HitboxSpec": { "$ref": "hitbox_spec.schema.json#/$defs/FProtoHitboxSpec" },
+    "BaseAttackTimeScale": {
+      "type": "number",
+      "minimum": 0.01,
+      "default": 1.0,
+      "description": "Relative scale applied with attack speed. Fixed hardcoded attack duration is forbidden."
+    },
+    "UseAttackSpeedScaling": {
+      "type": "boolean",
+      "const": true,
+      "default": true
+    },
+    "InputBufferSec": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.2
+    },
+    "CancelPriority": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 1,
+      "description": "Order: HeavyStun -> DodgeRoll -> Guard/Parry -> Combo -> Move."
+    },
+    "WindupSec": { "type": "number", "minimum": 0, "default": 0.2 },
+    "ActiveSec": { "type": "number", "minimum": 0.01, "default": 0.1 },
+    "RecoverySec": { "type": "number", "minimum": 0, "default": 0.25 },
+    "ManaCost": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.0,
+      "description": "Settled progressively during Windup."
+    },
+    "SpiritReservation": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.0,
+      "description": "Reserved from Spirit pool (100 + gear)."
+    },
+    "BaseCritChance": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 1.0,
+      "default": 0.05
+    },
+    "BaseCritMultiplier": {
+      "type": "number",
+      "minimum": 1.0,
+      "default": 2.0
+    },
+    "PoiseDamage": { "type": "number", "minimum": 0, "default": 0.0 },
+    "DamageType": {
+      "type": "string",
+      "enum": ["Physical", "Lightning", "Cold", "Fire", "Chaos"],
+      "default": "Physical"
+    },
+    "WeaponSwapSec": {
+      "type": "number",
+      "const": 0.0,
+      "default": 0.0
+    },
+    "HitstopSec": {
+      "type": "number",
+      "enum": [0.0, 0.03, 0.06],
+      "default": 0.03
+    },
+    "CameraShakeDurationSec": {
+      "type": "number",
+      "minimum": 0.12,
+      "maximum": 0.25,
+      "default": 0.15
+    },
+    "CameraShakeAmplitudeCm": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 8.0,
+      "default": 4.0
+    },
+    "StatModifiers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/FProtoStatModifier" }
+    },
+    "NiagaraVfxAsset": { "type": "string", "default": "" },
+    "FmodEventAsset": { "type": "string", "default": "" }
+  },
+  "additionalProperties": false
+}
