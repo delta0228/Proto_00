@@ -1,0 +1,40 @@
+{
+  "AttackId": "BOSS_PHASE1_DUMMY_SLAM",
+  "BossId": "BOSS_DUMMY_WARDEN",
+  "DisplayName": "Phase 1 Dummy Unblockable Slam",
+  "HitboxSpec": {
+    "Shape": "Circle",
+    "DamageCategory": "Slam",
+    "TargetingPlane": "GroundPlane",
+    "RadiusCm": 320.0,
+    "InnerRadiusCm": 0.0,
+    "LengthCm": 0.0,
+    "WidthCm": 0.0,
+    "HalfAngleDeg": 0.0,
+    "OffsetCm": { "X": 180.0, "Y": 0.0, "Z": 0.0 },
+    "CollisionChannel": "ECC_BossHitbox"
+  },
+  "WindupSec": 1.1,
+  "ActiveSec": 0.15,
+  "RecoverySec": 0.65,
+  "bIsUnblockable": true,
+  "SidechainDuckingDb": -8.0,
+  "bEvadeableByDodgeRoll": false,
+  "BaseDamage": 95.0,
+  "PoiseDamage": 45.0,
+  "HeavyStunDurationSec": 3.0,
+  "MaxFreezeElectrocuteConsume": 3,
+  "bSyncTelegraphToHitbox": true,
+  "TelegraphDecalAsset": "/Game/Materials/Telegraph/MI_Telegraph_CircleRed",
+  "TelegraphVfxAsset": "/Game/VFX/NS_Boss_RedFlash",
+  "AttackSfxEvent": "event:/Combat/Boss/Unblockable_Slam",
+  "SoundConcurrencyCap": 3,
+  "StatModifiers": [
+    {
+      "StatTag": "Damage.Physical",
+      "Operation": "Base",
+      "Value": 95.0,
+      "ConversionTargetTag": ""
+    }
+  ]
+}

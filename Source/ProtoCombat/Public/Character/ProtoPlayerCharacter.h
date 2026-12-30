@@ -1,0 +1,69 @@
+// Copyright Proto_00. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AbilitySystemInterface.h"
+#include "GameFramework/Character.h"
+#include "ProtoCoreTypes.h"
+#include "ProtoPlayerCharacter.generated.h"
+
+class USpringArmComponent;
+class UCameraComponent;
+class UProtoCameraRigComponent;
+class UProtoAimTargetingComponent;
+class UProtoCharacterMovementComponent;
+class UGameplayAbility;
+
+/**
+ * Player character (Server Auth + Client Predict).
+ * ADR Locks: Capsule 38 cm radius x 180 cm height, 400 cm/s base speed,
+ * fixed isometric camera rig (-52 deg / 45 deg / FOV 50 / Arm 1600 / TargetOffset(-57,-57,0)).
+ */
+UCLASS()
+class PROTOCOMBAT_API AProtoPlayerCharacter : public ACharacter, public IAbilitySystemInterface
+{
+	GENERATED_BODY()
+
+public:
+	explicit AProtoPlayerCharacter(const FObjectInitializer& ObjectInitializer);
+
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void OnRep_PlayerState() override;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Movement")
+	UProtoCharacterMovementComponent* GetProtoMovementComponent() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Camera")
+	UProtoCameraRigComponent* GetCameraRigComponent() const { return CameraRigComponent; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Aim")
+	UProtoAimTargetingComponent* GetAimTargetingComponent() const { return AimTargetingComponent; }
+
+	/** Handles damage notification (triggers 3.0s HeavyStun if hit during Sprint). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
+	void NotifyServerDamageTaken(EProtoDamageCategory DamageCategory);
+
+protected:
+	void InitializeAbilityActorInfo();
+	void GrantDefaultPhase1Abilities();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Camera")
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Camera")
+	TObjectPtr<UCameraComponent> FollowCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Camera")
+	TObjectPtr<UProtoCameraRigComponent> CameraRigComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Aim")
+	TObjectPtr<UProtoAimTargetingComponent> AimTargetingComponent;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|GAS")
+	TArray<TSubclassOf<UGameplayAbility>> DefaultPhase1Abilities;
+
+private:
+	bool bDefaultAbilitiesGranted = false;
+};
