@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "Game/ProtoGameStateBase.h"
 #include "Materials/MaterialInterface.h"
+#include "Story/ProtoStoryDataLoader.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -114,10 +115,9 @@ void AProtoStoryNPC::BeginPlay()
 	}
 
 	ApplyArchetypeVisuals();
-	if (DialogueNodes.Num() == 0)
-	{
-		PopulateDefaultDialogueGraph();
-	}
+	// Always refresh from external JSON SSoT (data/story/morgue_dock07_dialogue.json) on BeginPlay
+	DialogueNodes.Reset();
+	PopulateDefaultDialogueGraph();
 }
 
 void AProtoStoryNPC::ConfigureForNpcProfile(FName InNpcId, EProtoNpcArchetype InArchetype)
@@ -341,22 +341,28 @@ FString AProtoStoryNPC::GetContextualBark(const AProtoGameStateBase* GameState) 
 	{
 		if (GameState->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::DeductionConfrontation)
 		{
-			return TEXT("\"Back already, Inspector? Careful what you accuse me of on this deck.\"");
+			return !ConfrontBarkText.IsEmpty()
+				? ConfrontBarkText
+				: TEXT("「벌써 돌아왔나, 조사관? 이 덱 위에서 함부로 손가락질하면 감당 못 할 텐데.」");
 		}
 		if (GameState->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::BossConfrontation)
 		{
-			return TEXT("\"Stand clear of the docking clamp!\"");
+			return TEXT("「도킹 레일에서 물러나!」");
 		}
 	}
 	if (NpcId == FName(TEXT("VAUBAN")) && GameState)
 	{
 		if (GameState->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::MissionCleared)
 		{
-			return TEXT("\"It's over. Come talk to me so we can seal the Clamp-07 archive.\"");
+			return !EpilogueBarkText.IsEmpty()
+				? EpilogueBarkText
+				: TEXT("「모든 게 끝났어. 내게 말을 걸어 클램프-07 사건 기록을 봉인하자.」");
 		}
 		if (GameState->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::DeductionConfrontation)
 		{
-			return TEXT("\"We have all five pieces. Walk up to Kyle Ren and break his alibi.\"");
+			return !ConfrontBarkText.IsEmpty()
+				? ConfrontBarkText
+				: TEXT("「다섯 조각이 다 모였어. 카일 렌 앞에 서서 [E]로 알리바이를 무너뜨려.」");
 		}
 	}
 	if (GameState && !InterviewedFlag.IsNone() && GameState->HasStoryFlag(InterviewedFlag) && !PostInterviewBarkText.IsEmpty())
@@ -396,6 +402,23 @@ FString AProtoStoryNPC::GetQuestMarkerSymbol(const AProtoGameStateBase* GameStat
 void AProtoStoryNPC::PopulateDefaultDialogueGraph()
 {
 	const FLinearColor Accent = GetAccentColor();
+
+	// 1. Primary SSoT: Load Korean RPG dialogue graph from data/story/morgue_dock07_dialogue.json
+	FProtoNpcStoryProfile JsonProfile;
+	if (FProtoStoryDataLoader::LoadNpcProfileFromJson(NpcId, Accent, JsonProfile))
+	{
+		DisplayName = JsonProfile.DisplayName;
+		RoleTag = JsonProfile.RoleTag;
+		InterviewedFlag = JsonProfile.InterviewedFlag;
+		AmbientBarkText = JsonProfile.AmbientBark;
+		PostInterviewBarkText = JsonProfile.PostInterviewBark;
+		ConfrontBarkText = JsonProfile.ConfrontBark;
+		EpilogueBarkText = JsonProfile.EpilogueBark;
+		DialogueNodes = MoveTemp(JsonProfile.Nodes);
+		return;
+	}
+
+	// 2. Fallback defaults (used only if JSON is unavailable in isolated unit tests)
 
 	if (NpcId == FName(TEXT("VAUBAN")))
 	{

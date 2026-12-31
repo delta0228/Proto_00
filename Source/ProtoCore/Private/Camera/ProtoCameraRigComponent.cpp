@@ -261,6 +261,69 @@ void UProtoCameraRigComponent::ForceRestoreADRCameraImmediate()
 	}
 }
 
+void UProtoCameraRigComponent::ResolveSafeDialogueCameraPose(
+	const FVector& FocusAnchor,
+	float& OutSafeYawDeg,
+	float& OutSafeArmCm) const
+{
+	OutSafeYawDeg = DialogueTargetYawDeg;
+	OutSafeArmCm = DialogueTargetArmCm;
+
+	UWorld* World = GetWorld();
+	const AActor* OwnerActor = GetOwner();
+	if (!World || !OwnerActor)
+	{
+		return;
+	}
+
+	// Test base angle first, then lateral orbit offsets so hangar bulkheads NEVER block RPG dialogue framing
+	static const float YawOffsets[] = { 0.0f, 35.0f, -35.0f, 70.0f, -70.0f, 110.0f, -110.0f, 155.0f, -155.0f };
+	const FCollisionShape ProbeSphere = FCollisionShape::MakeSphere(30.0f);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ProtoDialogueCamAvoid), false, OwnerActor);
+
+	float BestClearDist = -1.0f;
+	float BestYaw = DialogueTargetYawDeg;
+
+	for (float OffsetDeg : YawOffsets)
+	{
+		const float CandYaw = FRotator::NormalizeAxis(DialogueTargetYawDeg + OffsetDeg);
+		const FRotator CandRot(DialogueTargetPitchDeg, CandYaw, 0.0f);
+		// SpringArm places camera behind FocusAnchor along -Forward(CandRot)
+		const FVector CamDirBack = -CandRot.Vector();
+		const FVector CandCamPos = FocusAnchor + CamDirBack * DialogueTargetArmCm;
+
+		FHitResult Hit;
+		const bool bBlocked = World->SweepSingleByChannel(
+			Hit,
+			FocusAnchor,
+			CandCamPos,
+			FQuat::Identity,
+			ECC_WorldStatic,
+			ProbeSphere,
+			Params);
+
+		if (!bBlocked)
+		{
+			OutSafeYawDeg = CandYaw;
+			OutSafeArmCm = DialogueTargetArmCm;
+			return;
+		}
+
+		const float ClearDist = FVector::Dist(FocusAnchor, Hit.Location);
+		if (ClearDist > BestClearDist)
+		{
+			BestClearDist = ClearDist;
+			BestYaw = CandYaw;
+		}
+	}
+
+	OutSafeYawDeg = BestYaw;
+	if (BestClearDist > 0.0f)
+	{
+		OutSafeArmCm = FMath::Clamp(BestClearDist - 45.0f, 440.0f, DialogueTargetArmCm);
+	}
+}
+
 void UProtoCameraRigComponent::UpdateDialogueCameraBlend(float DeltaTime)
 {
 	if (!SpringArm || (!bDialogueCameraActive && !bDialogueCameraReturning))
@@ -273,16 +336,22 @@ void UProtoCameraRigComponent::UpdateDialogueCameraBlend(float DeltaTime)
 	{
 		const AActor* OwnerActor = GetOwner();
 		FVector DesiredOffset = ProtoADR::CameraTargetOffsetCm;
+		FVector FocusAnchor = DialogueFocusWorldPos + FVector(0.0, 0.0, 125.0);
 		if (OwnerActor)
 		{
 			// Shift framing toward midpoint between Player and NPC, elevated cleanly above bottom dialogue box
 			FVector DeltaToMid = DialogueFocusWorldPos - OwnerActor->GetActorLocation();
 			DeltaToMid = DeltaToMid.GetClampedToMaxSize(260.0);
-			DesiredOffset = FVector(DeltaToMid.X, DeltaToMid.Y, 32.0);
+			DesiredOffset = FVector(DeltaToMid.X, DeltaToMid.Y, 36.0);
+			FocusAnchor = OwnerActor->GetActorLocation() + DesiredOffset + FVector(0.0, 0.0, 60.0);
 		}
 
-		const FRotator DesiredRot(DialogueTargetPitchDeg, DialogueTargetYawDeg, 0.0f);
-		SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, DialogueTargetArmCm, DeltaTime, BlendSpeed);
+		float SafeYawDeg = DialogueTargetYawDeg;
+		float SafeArmCm = DialogueTargetArmCm;
+		ResolveSafeDialogueCameraPose(FocusAnchor, SafeYawDeg, SafeArmCm);
+
+		const FRotator DesiredRot(DialogueTargetPitchDeg, SafeYawDeg, 0.0f);
+		SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, SafeArmCm, DeltaTime, BlendSpeed);
 		SpringArm->SetWorldRotation(FMath::RInterpTo(SpringArm->GetComponentRotation(), DesiredRot, DeltaTime, BlendSpeed));
 		SpringArm->TargetOffset = FMath::VInterpTo(SpringArm->TargetOffset, DesiredOffset, DeltaTime, BlendSpeed);
 		return;

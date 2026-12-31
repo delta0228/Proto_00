@@ -123,6 +123,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	FString GetActiveLockedChoiceFeedback() const;
 
+	/** Screen-space mouse hover index reported by AProtoHUD so LMB clicks select RPG choices directly. */
+	void SetHoveredDialogueChoiceIndex(int32 ChoiceIdxZeroBased) { HoveredDialogueChoiceIndex = ChoiceIdxZeroBased; }
+	int32 GetHoveredDialogueChoiceIndex() const { return HoveredDialogueChoiceIndex; }
+
+	void SetHoveredNotebookChoiceIndex(int32 ChoiceIdxOneBased) { HoveredNotebookChoiceIndex = ChoiceIdxOneBased; }
+	int32 GetHoveredNotebookChoiceIndex() const { return HoveredNotebookChoiceIndex; }
+
 	UFUNCTION(BlueprintCallable, Category = "Proto|Cinematics")
 	bool IsCutsceneInputLocked() const;
 
@@ -190,6 +197,8 @@ private:
 	bool bDialogueTypewriterForcedComplete = false;
 	FString DialogueLockedFeedback;
 	double DialogueLockedFeedbackExpireSec = -1.0;
+	int32 HoveredDialogueChoiceIndex = INDEX_NONE;
+	int32 HoveredNotebookChoiceIndex = INDEX_NONE;
 
 	// Server-side authoritative aim state + client RPC throttle
 	FVector ServerAuthoritativeAimDir = FVector::ForwardVector;

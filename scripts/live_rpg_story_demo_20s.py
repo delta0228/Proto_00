@@ -49,6 +49,8 @@ INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
 KEYEVENTF_SCANCODE = 0x0008
 KEYEVENTF_KEYUP = 0x0002
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
 
 VK_W = 0x57
 VK_A = 0x41
@@ -169,11 +171,23 @@ def world_vec_to_wasd(dx: float, dy: float):
 
 
 class RPGStoryLivePlayer:
-    def __init__(self):
+    def __init__(self, cx: int = 0, cy: int = 0, cw: int = 1600, ch: int = 900):
+        self.cx = cx
+        self.cy = cy
+        self.cw = cw
+        self.ch = ch
         self.held_keys = set()
         self.stage = "INTRO_WAIT"
         self.stage_enter_t = 0.0
         self.actions_log = []
+        self.hover_moved = False
+
+    def click_lmb(self):
+        inp_dn = INPUT(type=INPUT_MOUSE, union=INPUT_UNION(mi=MOUSEINPUT(dx=0, dy=0, mouseData=0, dwFlags=MOUSEEVENTF_LEFTDOWN, time=0, dwExtraInfo=0)))
+        inp_up = INPUT(type=INPUT_MOUSE, union=INPUT_UNION(mi=MOUSEINPUT(dx=0, dy=0, mouseData=0, dwFlags=MOUSEEVENTF_LEFTUP, time=0, dwExtraInfo=0)))
+        user32.SendInput(1, ctypes.byref(inp_dn), ctypes.sizeof(INPUT))
+        time.sleep(0.03)
+        user32.SendInput(1, ctypes.byref(inp_up), ctypes.sizeof(INPUT))
 
     def set_stage(self, new_stage: str, t: float, note: str = ""):
         self.stage = new_stage
@@ -258,10 +272,16 @@ class RPGStoryLivePlayer:
                 self.set_stage("TARSEM_OPEN", elapsed, f"pos={px:.0f},{py:.0f}")
 
         elif self.stage == "TARSEM_OPEN":
-            # Present UNLOCKED [2] [EVIDENCE: EV-02] in glowing gold!
-            if dt_stage >= 2.15:
-                self.tap(VK_2)
-                self.set_stage("TARSEM_EVIDENCE_REBUTTAL", elapsed)
+            # Move real OS mouse cursor over Choice [2] ([증거: EV-02]) to show Ligne Claire hover ▶, then LEFT-CLICK it!
+            if not self.hover_moved and dt_stage >= 1.15:
+                self.hover_moved = True
+                # Choice 2 sits inside bottom dialogue panel (PanelH = 198 + 3*35 = 303, Choice 2 Y = H - 18 - 12 - 2*35 + 14)
+                mx = self.cx + int(self.cw * 0.52)
+                my = self.cy + self.ch - 82
+                user32.SetCursorPos(mx, my)
+            if dt_stage >= 2.25:
+                self.click_lmb()
+                self.set_stage("TARSEM_EVIDENCE_REBUTTAL", elapsed, "mouse-clicked EV-02")
 
         elif self.stage == "TARSEM_EVIDENCE_REBUTTAL":
             # Let Tar-Sem's GRATEFUL response play out cleanly, then close with E + ESC
@@ -372,7 +392,7 @@ def main() -> int:
         print(f"[RPGDemo] Recording 20.0s LIVE gdigrab ({cw_even}x{ch_even} @ 30fps, ZERO post-processing)...")
         ffmpeg_proc = subprocess.Popen(ff_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-        player = RPGStoryLivePlayer()
+        player = RPGStoryLivePlayer(cx, cy, cw_even, ch_even)
         rec_start = time.time()
         while ffmpeg_proc.poll() is None:
             elapsed = time.time() - rec_start

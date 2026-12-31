@@ -718,7 +718,7 @@ bool AProtoPlayerController::IsDialogueChoiceUnlocked(const FProtoDialogueChoice
 	{
 		if (!GS || !GS->IsClueCollected(Choice.RequiredClueIndex))
 		{
-			OutLockReason = FString::Printf(TEXT("LOCKED — Find 3D Clue EV-0%d in Clamp-07 first"), Choice.RequiredClueIndex + 1);
+			OutLockReason = FString::Printf(TEXT("잠금 — 클램프-07에서 3D 단서 EV-0%d를 먼저 확보하세요"), Choice.RequiredClueIndex + 1);
 			return false;
 		}
 	}
@@ -726,7 +726,7 @@ bool AProtoPlayerController::IsDialogueChoiceUnlocked(const FProtoDialogueChoice
 	{
 		if (!GS || !GS->HasStoryFlag(Choice.RequiredStoryFlag))
 		{
-			OutLockReason = TEXT("LOCKED — Uncover related witness testimony first");
+			OutLockReason = TEXT("잠금 — 관련 목격자 증언을 먼저 확보하세요");
 			return false;
 		}
 	}
@@ -1025,7 +1025,32 @@ void AProtoPlayerController::HandlePrimaryAttackStarted()
 	}
 	if (bDialogueActive)
 	{
+		// Mouse click on a hovered RPG choice selects it directly; otherwise advances dialogue/typewriter!
+		if (HoveredDialogueChoiceIndex != INDEX_NONE && CurrentDialogueNode.Choices.IsValidIndex(HoveredDialogueChoiceIndex))
+		{
+			SelectDialogueChoice(HoveredDialogueChoiceIndex);
+			return;
+		}
 		AdvanceOrCompleteDialogue();
+		return;
+	}
+	if (bCaseNotebookOpen)
+	{
+		// Mouse click on a hovered Case Notebook deduction choice submits it directly!
+		if (HoveredNotebookChoiceIndex >= 1 && HoveredNotebookChoiceIndex <= 3)
+		{
+			ServerSubmitMorgueDeduction(HoveredNotebookChoiceIndex);
+			if (const UWorld* World = GetWorld())
+			{
+				if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+				{
+					if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::BossConfrontation)
+					{
+						bCaseNotebookOpen = false;
+					}
+				}
+			}
+		}
 		return;
 	}
 	AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn());

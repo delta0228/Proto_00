@@ -74,6 +74,7 @@ private:
 	void UpdateOcclusionMPC(const FVector& PlayerPos, const FVector& CameraPos);
 	void ClearAllOccludedWalls();
 	void UpdateDialogueCameraBlend(float DeltaTime);
+	void ResolveSafeDialogueCameraPose(const FVector& FocusAnchor, float& OutSafeYawDeg, float& OutSafeArmCm) const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USpringArmComponent> SpringArm;

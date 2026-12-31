@@ -49,11 +49,11 @@ void AProtoGameStateBase::InitializeMorgueMission(int32 InTotalRequiredClues)
 		MorgueMissionPhase = EProtoMorgueMissionPhase::InvestigateClamp07;
 		StoryActIndex = 1;
 		TriggerStoryChapterBanner(
-			TEXT("ACT I // THE SILENT CLAMP"),
-			TEXT("BELFORT DOCK CLAMP-07  —  INVESTIGATE THE NIGHT SWALLOW & 4-SPECIES WITNESSES"));
+			TEXT("ACT I // 침묵의 클램프-07"),
+			TEXT("벨포르 도크 클램프-07  —  나이트 스왈로우 밀실 사건 현장 조사"));
 		TriggerRadioComms(
-			TEXT("EMILE VAUBAN [PARTNER]"),
-			TEXT("02:17 on Clamp-07. Four species heard four different voices inside a locked shuttle. Talk to the witnesses [E] and sweep the deck."));
+			TEXT("에밀 보방 [수사 파트너]"),
+			TEXT("새벽 02:17, 클램프-07. 잠긴 셔틀 안에서 네 종족이 서로 다른 목소리를 들었다고 해. 목격자와 대화하고[E] 현장 단서를 확보하자."));
 	}
 }
 
@@ -72,25 +72,25 @@ void AProtoGameStateBase::SetMorgueMissionPhase(EProtoMorgueMissionPhase NewPhas
 		{
 			StoryActIndex = 3;
 			TriggerStoryChapterBanner(
-				TEXT("ACT III // MINUS 84 KILOGRAMS"),
-				TEXT("ALL 5 CLUES SECURED  —  CONFRONT KYLE REN [E] OR OPEN CASE NOTEBOOK [TAB]"));
+				TEXT("ACT III // 마이너스 84 킬로그램"),
+				TEXT("물증 5종 확보 완료  —  카일 렌 대질 심문 [E] 또는 사건 수첩 [TAB]"));
 		}
 		else if (NewPhase == EProtoMorgueMissionPhase::BossConfrontation)
 		{
 			StoryActIndex = 4;
 			TriggerStoryChapterBanner(
-				TEXT("ACT IV // IRON CONFESSION"),
-				TEXT("KYLE REN LAUNCHED THE HEAVY EXOSKELETON — NEUTRALIZE THE MECHA WARDEN"));
+				TEXT("ACT IV // 강철의 자백"),
+				TEXT("카일 렌이 중장갑 외골격에 탑승했다 — 메카 워든을 제압하라"));
 		}
 		else if (NewPhase == EProtoMorgueMissionPhase::MissionCleared)
 		{
 			StoryActIndex = 4;
 			TriggerStoryChapterBanner(
-				TEXT("EPILOGUE // LET SILENCE PASS"),
-				TEXT("CASE #MORGUE-001 CLOSED — SPEAK WITH EMILE VAUBAN [E] FOR FINAL REPORT"));
+				TEXT("EPILOGUE // 침묵이 지나가게 두라"),
+				TEXT("사건 #MORGUE-001 종결 — 에밀 보방 [E]에게 최종 보고서를 봉인하라"));
 			TriggerRadioComms(
-				TEXT("EMILE VAUBAN [PARTNER]"),
-				TEXT("The exoskeleton is down. Tar-Sem is cleared, and Celeste's lullaby log is intact. Return to me [E] to close the Belfort dossier."));
+				TEXT("에밀 보방 [수사 파트너]"),
+				TEXT("외골격을 제압했어. 타르-셈의 누명도 벗겨졌고 셀레스트의 경고 기록도 무사해. 내게 돌아와[E] 사건 파일을 마감하자."));
 		}
 	}
 }
@@ -124,8 +124,8 @@ void AProtoGameStateBase::RecordClueCollected(
 	{
 		StoryActIndex = 2;
 		TriggerStoryChapterBanner(
-			TEXT("ACT II // FOUR TONGUES OF 02:17"),
-			TEXT("PHYSICAL EVIDENCE IS MOUNTING  —  CROSS-EXAMINE WITNESSES WITH YOUR CLUES"));
+			TEXT("ACT II // 02시 17분의 네 언어"),
+			TEXT("현장 물증이 모이기 시작했다  —  목격자에게 단서를 제시해 반박하라"));
 	}
 }
 
@@ -185,8 +185,8 @@ void AProtoGameStateBase::AddStoryFlag(FName FlagName)
 		{
 			StoryActIndex = 2;
 			TriggerStoryChapterBanner(
-				TEXT("ACT II // FOUR TONGUES OF 02:17"),
-				TEXT("WITNESS ACCOUNTS CONTRADICT ON THE SURFACE  —  FIND THE PHYSICAL LINK"));
+				TEXT("ACT II // 02시 17분의 네 언어"),
+				TEXT("목격자 증언이 엇갈리고 있다  —  물리적 연결고리를 찾아라"));
 		}
 	}
 }
@@ -221,17 +221,17 @@ FString AProtoGameStateBase::GetStoryDispositionLabel() const
 	const bool bEmpathy = StoryFlags.Contains(FName(TEXT("Flag.Stance.Empathy")));
 	if (bLogic && bEmpathy)
 	{
-		return TEXT("BALANCED INVESTIGATOR");
+		return TEXT("균형 수사관 [LOGIC+EMPATHY]");
 	}
 	if (bLogic)
 	{
-		return TEXT("FORENSIC LOGICIAN");
+		return TEXT("논리 감식형 [FORENSIC LOGIC]");
 	}
 	if (bEmpathy)
 	{
-		return TEXT("EMPATHIC OBSERVER");
+		return TEXT("공감 수사형 [EMPATHIC OBSERVER]");
 	}
-	return TEXT("UNALIGNED");
+	return TEXT("수사 성향 미정");
 }
 
 void AProtoGameStateBase::TriggerStoryChapterBanner(const FString& Title, const FString& Subtitle)

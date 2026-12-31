@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://proto00.local/schemas/story_dialogue.schema.json",
+  "title": "Proto_00 Interactive RPG Story Dialogue Graph",
+  "type": "object",
+  "required": ["scenario_id", "locale", "npcs"],
+  "properties": {
+    "scenario_id": { "type": "string", "minLength": 1 },
+    "locale": { "type": "string", "enum": ["ko-KR", "en-US"] },
+    "npcs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["npc_id", "display_name", "role_tag", "interviewed_flag", "ambient_bark", "nodes"],
+        "properties": {
+          "npc_id": { "type": "string", "minLength": 1 },
+          "display_name": { "type": "string", "minLength": 1 },
+          "role_tag": { "type": "string", "minLength": 1 },
+          "interviewed_flag": { "type": "string" },
+          "ambient_bark": { "type": "string" },
+          "post_interview_bark": { "type": "string" },
+          "confront_bark": { "type": "string" },
+          "epilogue_bark": { "type": "string" },
+          "nodes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["node_id", "speaker_name", "speaker_role", "mood", "portrait_code", "line_text"],
+              "properties": {
+                "node_id": { "type": "string", "minLength": 1 },
+                "speaker_name": { "type": "string", "minLength": 1 },
+                "speaker_role": { "type": "string" },
+                "mood": { "type": "string" },
+                "portrait_code": { "type": "string" },
+                "stage_direction": { "type": "string" },
+                "line_text": { "type": "string", "minLength": 1 },
+                "camera_zoom_arm_cm": { "type": "number", "minimum": 520, "maximum": 1800 },
+                "camera_pitch_deg": { "type": "number", "minimum": -52, "maximum": -12 },
+                "auto_next_node_id": { "type": "string" },
+                "grant_flag_on_enter": { "type": "string" },
+                "triggers_boss_on_exit": { "type": "boolean" },
+                "choices": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["tag", "text"],
+                    "properties": {
+                      "tag": { "type": "string" },
+                      "text": { "type": "string", "minLength": 1 },
+                      "next_node_id": { "type": "string" },
+                      "required_clue_index": { "type": "integer", "minimum": -1, "maximum": 4 },
+                      "required_story_flag": { "type": "string" },
+                      "grant_story_flag": { "type": "string" },
+                      "triggers_boss": { "type": "boolean" },
+                      "critical": { "type": "boolean" }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -6,16 +6,21 @@
 #include "Character/ProtoEnemyCharacter.h"
 #include "Character/ProtoPlayerCharacter.h"
 #include "Character/ProtoPlayerController.h"
+#include "CanvasItem.h"
 #include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Combat/ProtoPoiseComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Fonts/CompositeFont.h"
+#include "Fonts/SlateFontInfo.h"
 #include "Game/ProtoGameStateBase.h"
 #include "GAS/ProtoAttributeSet.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "Investigation/ProtoClueInteractable.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -42,11 +47,139 @@ void AProtoHUD::BeginPlay()
 	Super::BeginPlay();
 
 	bBotTelemetryEnabled = FParse::Param(FCommandLine::Get(), TEXT("ProtoBotTelemetry"));
+	InitializeKoreanRuntimeFont();
 
 	if (AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController()))
 	{
 		PC->OnToggleTelemetryDelegate.AddUObject(this, &AProtoHUD::ToggleTelemetryOverlay);
 	}
+}
+
+void AProtoHUD::InitializeKoreanRuntimeFont()
+{
+	if (KoreanRuntimeFont)
+	{
+		return;
+	}
+
+	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
+	FString RegularPath = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Fonts/malgun.ttf")));
+	FString BoldPath = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Fonts/malgunbd.ttf")));
+
+	if (!PlatformFile.FileExists(*RegularPath))
+	{
+		RegularPath = TEXT("C:/Windows/Fonts/malgun.ttf");
+	}
+	if (!PlatformFile.FileExists(*BoldPath))
+	{
+		BoldPath = TEXT("C:/Windows/Fonts/malgunbd.ttf");
+	}
+	if (!PlatformFile.FileExists(*RegularPath) && !PlatformFile.FileExists(*BoldPath))
+	{
+		return;
+	}
+	if (!PlatformFile.FileExists(*RegularPath))
+	{
+		RegularPath = BoldPath;
+	}
+	if (!PlatformFile.FileExists(*BoldPath))
+	{
+		BoldPath = RegularPath;
+	}
+
+	KoreanRuntimeFont = NewObject<UFont>(this, TEXT("ProtoKoreanLigneClaireFont"));
+	if (!KoreanRuntimeFont)
+	{
+		return;
+	}
+	KoreanRuntimeFont->FontCacheType = EFontCacheType::Runtime;
+	FCompositeFont& CompFont = KoreanRuntimeFont->GetMutableInternalCompositeFont();
+	CompFont.DefaultTypeface.Fonts.Reset();
+	CompFont.DefaultTypeface.Fonts.Add(
+		FTypefaceEntry(FName(TEXT("Regular")), RegularPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
+	CompFont.DefaultTypeface.Fonts.Add(
+		FTypefaceEntry(FName(TEXT("Bold")), BoldPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
+}
+
+void AProtoHUD::DrawLigneBox(
+	float X,
+	float Y,
+	float W,
+	float H,
+	const FLinearColor& FillCol,
+	const FLinearColor& AccentCol,
+	float LeftBarW,
+	bool bDrawCornerTicks)
+{
+	if (!Canvas)
+	{
+		return;
+	}
+
+	const FLinearColor InkBlack(0.012f, 0.016f, 0.024f, FMath::Clamp(FillCol.A + 0.06f, 0.0f, 1.0f));
+
+	// 1. Ligne Claire hard offset comic ink drop-shadow (+4px, +4px)
+	DrawRect(FLinearColor(0.008f, 0.012f, 0.018f, 0.68f * FillCol.A), X + 4.0f, Y + 4.0f, W, H);
+
+	// 2. Matte industrial cel panel fill
+	DrawRect(FillCol, X, Y, W, H);
+
+	// 3. Bold 2.0px comic ink outer outline on all 4 edges
+	DrawLine(X, Y, X + W, Y, InkBlack, 2.2f);
+	DrawLine(X, Y + H, X + W, Y + H, InkBlack, 2.2f);
+	DrawLine(X, Y, X, Y + H, InkBlack, 2.2f);
+	DrawLine(X + W, Y, X + W, Y + H, InkBlack, 2.2f);
+
+	// 4. Crisp colored military-industrial accent bar + subtle inner technical hairline
+	if (LeftBarW > 0.5f)
+	{
+		DrawRect(AccentCol, X + 2.0f, Y + 2.0f, LeftBarW, H - 4.0f);
+		DrawLine(X + 2.0f + LeftBarW, Y + 2.0f, X + 2.0f + LeftBarW, Y + H - 2.0f, InkBlack, 1.2f);
+	}
+	DrawLine(X + 2.0f, Y + 2.0f, X + W - 2.0f, Y + 2.0f, FLinearColor(AccentCol.R, AccentCol.G, AccentCol.B, 0.85f * AccentCol.A), 1.5f);
+
+	// 5. Patlabor / GITS technical drafting corner brackets
+	if (bDrawCornerTicks && W >= 140.0f && H >= 42.0f)
+	{
+		const FLinearColor TickCol(AccentCol.R, AccentCol.G, AccentCol.B, 0.72f * AccentCol.A);
+		const float T = 8.0f;
+		DrawLine(X + W - T - 4.0f, Y + 5.0f, X + W - 5.0f, Y + 5.0f, TickCol, 1.2f);
+		DrawLine(X + W - 5.0f, Y + 5.0f, X + W - 5.0f, Y + 5.0f + T, TickCol, 1.2f);
+		DrawLine(X + W - T - 4.0f, Y + H - 5.0f, X + W - 5.0f, Y + H - 5.0f, TickCol, 1.2f);
+		DrawLine(X + W - 5.0f, Y + H - 5.0f - T, X + W - 5.0f, Y + H - 5.0f, TickCol, 1.2f);
+	}
+}
+
+void AProtoHUD::DrawLigneText(
+	const FString& Text,
+	const FLinearColor& Color,
+	float X,
+	float Y,
+	int32 FontSize,
+	bool bBold,
+	bool bOutline)
+{
+	if (!Canvas || Text.IsEmpty())
+	{
+		return;
+	}
+
+	if (!KoreanRuntimeFont)
+	{
+		DrawText(Text, Color, X, Y, nullptr, static_cast<float>(FontSize) / 11.0f);
+		return;
+	}
+
+	FSlateFontInfo FontInfo(KoreanRuntimeFont, FontSize, bBold ? FName(TEXT("Bold")) : FName(TEXT("Regular")));
+	if (bOutline)
+	{
+		FontInfo.OutlineSettings.OutlineSize = 1;
+		FontInfo.OutlineSettings.OutlineColor = FLinearColor(0.01f, 0.014f, 0.020f, 0.92f * Color.A);
+	}
+
+	FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text), FontInfo, Color);
+	Item.EnableShadow(FLinearColor(0.01f, 0.014f, 0.022f, 0.65f * Color.A), FVector2D(1.0f, 1.0f));
+	Canvas->DrawItem(Item);
 }
 
 void AProtoHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -645,53 +778,67 @@ void AProtoHUD::DrawMorgueInvestigationHUD()
 	const int32 Witnesses = GS->GetInterviewedWitnessCount();
 	const int32 ActIdx = GS->GetStoryActIndex();
 
-	// 1. Top-Left OVA RPG Case Quest Tracker
+	// 1. Top-Left Ligne Claire Patlabor/GITS Case Quest Tracker
 	const float BoxX = 18.0f;
 	const float BoxY = 16.0f;
-	const float BoxW = 432.0f;
-	const float BoxH = 104.0f;
-	DrawRect(FLinearColor(0.03f, 0.05f, 0.09f, 0.88f), BoxX, BoxY, BoxW, BoxH);
-	DrawRect(FLinearColor(0.85f, 0.64f, 0.30f, 0.95f), BoxX, BoxY, 4.0f, BoxH);
-	DrawLine(BoxX, BoxY, BoxX + BoxW, BoxY, FLinearColor(0.85f, 0.64f, 0.30f, 0.7f), 1.5f);
+	const float BoxW = 472.0f;
+	const float BoxH = 112.0f;
+	const FLinearColor IndustrialSlate(0.075f, 0.105f, 0.132f, 0.92f);
+	const FLinearColor HazardOchre(0.86f, 0.64f, 0.16f, 1.0f);
+	DrawLigneBox(BoxX, BoxY, BoxW, BoxH, IndustrialSlate, HazardOchre, 6.0f, true);
 
-	DrawText(
-		FString::Printf(TEXT("ACT %d // CASE #MORGUE-001: BELFORT CLAMP-07"), ActIdx),
-		FLinearColor(0.95f, 0.76f, 0.42f, 1.0f),
-		BoxX + 12.0f,
-		BoxY + 7.0f);
+	DrawLigneText(
+		FString::Printf(TEXT("ACT %d // 사건 #MORGUE-001: 벨포르 도크 클램프-07"), ActIdx),
+		FLinearColor(0.96f, 0.78f, 0.30f, 1.0f),
+		BoxX + 16.0f,
+		BoxY + 8.0f,
+		11,
+		true);
 
 	FString PhaseLine;
-	FLinearColor PhaseCol(0.76f, 0.90f, 0.98f, 1.0f);
+	FLinearColor PhaseCol(0.84f, 0.93f, 0.96f, 1.0f);
 	if (Phase == EProtoMorgueMissionPhase::InvestigateClamp07)
 	{
-		PhaseLine = FString::Printf(TEXT("OBJECTIVE: Clues %d/%d  |  Witnesses %d/4  [E] Talk/Inspect"), Found, Total, Witnesses);
+		PhaseLine = FString::Printf(TEXT("목표: 현장 단서 %d/%d  |  목격자 %d/4  [E] 대화 · 조사"), Found, Total, Witnesses);
 	}
 	else if (Phase == EProtoMorgueMissionPhase::DeductionConfrontation)
 	{
-		PhaseLine = TEXT("ALL 5 CLUES SECURED! Confront KYLE REN [E] or open [TAB]");
+		PhaseLine = TEXT("물증 5종 확보! 카일 렌 [E] 대질 심문 또는 사건 수첩 [TAB]");
 		PhaseCol = FLinearColor(1.0f, 0.84f, 0.25f, 1.0f);
 	}
 	else if (Phase == EProtoMorgueMissionPhase::BossConfrontation)
 	{
-		PhaseLine = TEXT("CLIMAX: Neutralize Kyle Ren's Heavy Exoskeleton Frame!");
-		PhaseCol = FLinearColor(1.0f, 0.38f, 0.34f, 1.0f);
+		PhaseLine = TEXT("결전: 카일 렌의 중장갑 외골격(메카 워든)을 제압하라!");
+		PhaseCol = FLinearColor(0.98f, 0.38f, 0.32f, 1.0f);
 	}
 	else if (Phase == EProtoMorgueMissionPhase::MissionCleared)
 	{
-		PhaseLine = TEXT("EPILOGUE: Speak with Emile Vauban [E] to seal the archive");
-		PhaseCol = FLinearColor(0.38f, 0.92f, 0.66f, 1.0f);
+		PhaseLine = TEXT("에필로그: 에밀 보방 [E]에게 최종 보고서를 봉인하세요");
+		PhaseCol = FLinearColor(0.32f, 0.90f, 0.68f, 1.0f);
 	}
-	DrawText(PhaseLine, PhaseCol, BoxX + 12.0f, BoxY + 29.0f);
-	DrawText(
-		FString::Printf(TEXT("STANCE: %s"), *GS->GetStoryDispositionLabel()),
-		FLinearColor(0.48f, 0.86f, 0.98f, 0.95f),
-		BoxX + 12.0f,
-		BoxY + 52.0f);
-	DrawText(TEXT("[E] Talk / Inspect Clue   [TAB] Case Notebook   [F1] Telemetry"), FLinearColor(0.62f, 0.76f, 0.88f, 0.95f), BoxX + 12.0f, BoxY + 76.0f);
+	DrawLigneText(PhaseLine, PhaseCol, BoxX + 16.0f, BoxY + 33.0f, 11, true);
+	DrawLigneText(
+		FString::Printf(TEXT("수사 성향: %s"), *GS->GetStoryDispositionLabel()),
+		FLinearColor(0.42f, 0.86f, 0.82f, 1.0f),
+		BoxX + 16.0f,
+		BoxY + 58.0f,
+		10,
+		false);
+	DrawLigneText(TEXT("[E] 대화·단서 조사   [TAB] 사건 수첩   [마우스 클릭/1~4] 선택"), FLinearColor(0.68f, 0.78f, 0.84f, 0.95f), BoxX + 16.0f, BoxY + 83.0f, 9, false);
 
 	// 2. Screen-Projected 3D Clue Beacon Labels (ZERO WidgetComponent!)
 	const APawn* PlayerPawn = PC->GetPawn();
 	const FVector PlayerLoc = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
+	auto EstimateVisualWidthPx = [](const FString& Str, float FontSizePx) -> float
+	{
+		float Units = 0.0f;
+		for (TCHAR Ch : Str)
+		{
+			Units += (Ch >= 0x1100) ? 1.55f : 0.78f;
+		}
+		return Units * FontSizePx;
+	};
+
 	for (TActorIterator<AProtoClueInteractable> It(World); It; ++It)
 	{
 		AProtoClueInteractable* Clue = *It;
@@ -699,7 +846,7 @@ void AProtoHUD::DrawMorgueInvestigationHUD()
 		{
 			continue;
 		}
-		const FVector MarkerWorld = Clue->GetActorLocation() + FVector(0.0, 0.0, 168.0);
+		const FVector MarkerWorld = Clue->GetActorLocation() + FVector(0.0, 0.0, 174.0);
 		FVector2D ScreenPos;
 		if (!PC->ProjectWorldLocationToScreen(MarkerWorld, ScreenPos, true))
 		{
@@ -713,55 +860,58 @@ void AProtoHUD::DrawMorgueInvestigationHUD()
 		const float Dist2D = PlayerPawn ? FVector::Dist2D(PlayerLoc, Clue->GetActorLocation()) : 9999.0f;
 		const bool bInRange = (Dist2D <= Clue->InteractionRadiusCm);
 		const FString Label = Clue->IsCollected()
-			? FString::Printf(TEXT("[OK] %s"), *Clue->ClueCode)
+			? FString::Printf(TEXT("[완료] %s"), *Clue->ClueCode)
 			: (bInRange
-				? FString::Printf(TEXT("[E] INSPECT %s: %s"), *Clue->ClueCode, *Clue->ClueTitle)
+				? FString::Printf(TEXT("[E] 현장 조사 %s: %s"), *Clue->ClueCode, *Clue->ClueTitle)
 				: FString::Printf(TEXT("? %s: %s"), *Clue->ClueCode, *Clue->ClueTitle));
 
-		const float TagW = FMath::Clamp(static_cast<float>(Label.Len()) * 7.6f + 16.0f, 84.0f, 320.0f);
+		const float TagW = FMath::Clamp(EstimateVisualWidthPx(Label, 9.5f) + 22.0f, 92.0f, 360.0f);
 		const float TagX = ScreenPos.X - TagW * 0.5f;
-		const float TagY = ScreenPos.Y - 22.0f;
+		const float TagY = ScreenPos.Y - 26.0f;
 		const FLinearColor BgCol = Clue->IsCollected()
-			? FLinearColor(0.04f, 0.14f, 0.12f, 0.78f)
-			: (bInRange ? FLinearColor(0.22f, 0.15f, 0.03f, 0.92f) : FLinearColor(0.03f, 0.05f, 0.09f, 0.80f));
+			? FLinearColor(0.06f, 0.17f, 0.15f, 0.88f)
+			: (bInRange ? FLinearColor(0.24f, 0.17f, 0.04f, 0.95f) : FLinearColor(0.07f, 0.10f, 0.13f, 0.88f));
+		const FLinearColor AccentCol = Clue->IsCollected()
+			? FLinearColor(0.32f, 0.88f, 0.72f, 1.0f)
+			: (bInRange ? HazardOchre : FLinearColor(0.46f, 0.58f, 0.68f, 0.9f));
 		const FLinearColor TxtCol = Clue->IsCollected()
-			? FLinearColor(0.42f, 0.92f, 0.72f, 0.95f)
-			: (bInRange ? FLinearColor(1.0f, 0.88f, 0.35f, 1.0f) : FLinearColor(0.84f, 0.90f, 0.96f, 0.90f));
+			? FLinearColor(0.45f, 0.95f, 0.76f, 1.0f)
+			: (bInRange ? FLinearColor(1.0f, 0.90f, 0.36f, 1.0f) : FLinearColor(0.88f, 0.92f, 0.95f, 0.95f));
 
-		DrawRect(BgCol, TagX, TagY, TagW, 22.0f);
-		DrawText(Label, TxtCol, TagX + 8.0f, TagY + 4.0f);
+		DrawLigneBox(TagX, TagY, TagW, 25.0f, BgCol, AccentCol, 4.0f, false);
+		DrawLigneText(Label, TxtCol, TagX + 10.0f, TagY + 4.0f, 9, bInRange);
 	}
 
 	// 3. Recent Inspected Clue & Vauban Noir Dialogue Card (visible for 9 seconds after inspection)
 	if (GS->GetSecondsSinceLastClueInspect() <= 9.0f && !GS->GetLastInspectedClueCode().IsEmpty())
 	{
-		const float CardW = FMath::Min(760.0f, Canvas->SizeX - 60.0f);
-		const float CardH = 84.0f;
+		const float CardW = FMath::Min(820.0f, Canvas->SizeX - 60.0f);
+		const float CardH = 98.0f;
 		const float CardX = (Canvas->SizeX - CardW) * 0.5f;
-		const float CardY = Canvas->SizeY - 178.0f;
-		DrawRect(FLinearColor(0.03f, 0.05f, 0.09f, 0.92f), CardX, CardY, CardW, CardH);
-		DrawRect(FLinearColor(0.32f, 0.78f, 0.94f, 0.95f), CardX, CardY, 4.0f, CardH);
-		DrawText(
-			FString::Printf(TEXT("EVIDENCE LOGGED // %s: %s"), *GS->GetLastInspectedClueCode(), *GS->GetLastInspectedClueTitle()),
-			FLinearColor(0.98f, 0.82f, 0.42f, 1.0f),
-			CardX + 14.0f,
-			CardY + 8.0f);
-		DrawText(GS->GetLastInspectedClueSummary(), FLinearColor(0.90f, 0.94f, 0.98f, 1.0f), CardX + 14.0f, CardY + 30.0f);
-		DrawText(FString::Printf(TEXT("[EMILE VAUBAN] %s"), *GS->GetLastInspectedVaubanNote()), FLinearColor(0.55f, 0.88f, 0.98f, 1.0f), CardX + 14.0f, CardY + 54.0f);
+		const float CardY = Canvas->SizeY - 192.0f;
+		DrawLigneBox(CardX, CardY, CardW, CardH, FLinearColor(0.07f, 0.10f, 0.13f, 0.95f), FLinearColor(0.28f, 0.82f, 0.78f, 1.0f), 6.0f, true);
+		DrawLigneText(
+			FString::Printf(TEXT("현장 물증 확보 // %s: %s"), *GS->GetLastInspectedClueCode(), *GS->GetLastInspectedClueTitle()),
+			FLinearColor(0.98f, 0.82f, 0.34f, 1.0f),
+			CardX + 18.0f,
+			CardY + 9.0f,
+			11,
+			true);
+		DrawLigneText(GS->GetLastInspectedClueSummary(), FLinearColor(0.92f, 0.95f, 0.97f, 1.0f), CardX + 18.0f, CardY + 36.0f, 10, false);
+		DrawLigneText(FString::Printf(TEXT("[에밀 보방] %s"), *GS->GetLastInspectedVaubanNote()), FLinearColor(0.45f, 0.88f, 0.86f, 1.0f), CardX + 18.0f, CardY + 63.0f, 10, true);
 	}
 
 	// 4. Mission Cleared Epilogue Banner
 	if (Phase == EProtoMorgueMissionPhase::MissionCleared)
 	{
-		const float BannerW = 620.0f;
-		const float BannerH = 92.0f;
+		const float BannerW = 680.0f;
+		const float BannerH = 104.0f;
 		const float BannerX = (Canvas->SizeX - BannerW) * 0.5f;
 		const float BannerY = Canvas->SizeY * 0.22f;
-		DrawRect(FLinearColor(0.02f, 0.06f, 0.08f, 0.92f), BannerX, BannerY, BannerW, BannerH);
-		DrawLine(BannerX, BannerY, BannerX + BannerW, BannerY, FLinearColor(0.38f, 0.92f, 0.66f, 1.0f), 2.5f);
-		DrawText(TEXT("TRUE ENDING // CASE #MORGUE-001 CLOSED"), FLinearColor(0.45f, 0.96f, 0.72f, 1.0f), BannerX + 18.0f, BannerY + 12.0f, nullptr, 1.25f);
-		DrawText(TEXT("Kyle Ren's exoskeleton neutralized. Celeste & Ines Morgue's lullaby warning preserved."), FLinearColor(0.90f, 0.95f, 0.98f, 1.0f), BannerX + 18.0f, BannerY + 42.0f);
-		DrawText(TEXT("\"Do not open the door. Let silence pass first.\" — Belfort Clamp-07 Archive"), FLinearColor(0.96f, 0.82f, 0.48f, 1.0f), BannerX + 18.0f, BannerY + 64.0f);
+		DrawLigneBox(BannerX, BannerY, BannerW, BannerH, FLinearColor(0.06f, 0.11f, 0.12f, 0.95f), FLinearColor(0.32f, 0.90f, 0.68f, 1.0f), 6.0f, true);
+		DrawLigneText(TEXT("TRUE ENDING // 사건 #MORGUE-001 종결"), FLinearColor(0.40f, 0.96f, 0.72f, 1.0f), BannerX + 20.0f, BannerY + 12.0f, 14, true);
+		DrawLigneText(TEXT("카일 렌의 중장갑 외골격 무력화 완료. 셀레스트와 이네스 모르그의 경고 기록이 보존되었습니다."), FLinearColor(0.92f, 0.95f, 0.98f, 1.0f), BannerX + 20.0f, BannerY + 46.0f, 10, false);
+		DrawLigneText(TEXT("「문을 열지 마세요. 먼저 침묵이 지나가게 두세요.」 — 벨포르 클램프-07 아카이브"), FLinearColor(0.96f, 0.80f, 0.38f, 1.0f), BannerX + 20.0f, BannerY + 72.0f, 10, true);
 	}
 }
 
@@ -772,15 +922,36 @@ void AProtoHUD::DrawWrappedCanvasText(
 	float StartY,
 	float MaxWidthPx,
 	float LineHeightPx,
-	float Scale)
+	int32 FontSize,
+	bool bBold)
 {
 	if (!Canvas || Text.IsEmpty())
 	{
 		return;
 	}
 
-	const float AvgCharW = 7.4f * Scale;
-	const int32 MaxCharsPerLine = FMath::Max(16, FMath::FloorToInt(MaxWidthPx / FMath::Max(AvgCharW, 1.0f)));
+	auto CharWidthPx = [FontSize](TCHAR Ch) -> float
+	{
+		if (Ch >= 0x1100)
+		{
+			return static_cast<float>(FontSize) * 1.42f;
+		}
+		if (Ch == TEXT(' '))
+		{
+			return static_cast<float>(FontSize) * 0.42f;
+		}
+		return static_cast<float>(FontSize) * 0.78f;
+	};
+
+	auto MeasureStrPx = [&CharWidthPx](const FString& S) -> float
+	{
+		float W = 0.0f;
+		for (TCHAR Ch : S)
+		{
+			W += CharWidthPx(Ch);
+		}
+		return W;
+	};
 
 	TArray<FString> Words;
 	Text.ParseIntoArray(Words, TEXT(" "), true);
@@ -790,17 +961,14 @@ void AProtoHUD::DrawWrappedCanvasText(
 
 	for (const FString& Word : Words)
 	{
-		if (CurrentLine.IsEmpty())
+		const FString Candidate = CurrentLine.IsEmpty() ? Word : (CurrentLine + TEXT(" ") + Word);
+		if (MeasureStrPx(Candidate) <= MaxWidthPx || CurrentLine.IsEmpty())
 		{
-			CurrentLine = Word;
-		}
-		else if ((CurrentLine.Len() + 1 + Word.Len()) <= MaxCharsPerLine)
-		{
-			CurrentLine += TEXT(" ") + Word;
+			CurrentLine = Candidate;
 		}
 		else
 		{
-			DrawText(CurrentLine, Color, StartX, CurY, nullptr, Scale);
+			DrawLigneText(CurrentLine, Color, StartX, CurY, FontSize, bBold);
 			CurY += LineHeightPx;
 			CurrentLine = Word;
 		}
@@ -808,7 +976,7 @@ void AProtoHUD::DrawWrappedCanvasText(
 
 	if (!CurrentLine.IsEmpty())
 	{
-		DrawText(CurrentLine, Color, StartX, CurY, nullptr, Scale);
+		DrawLigneText(CurrentLine, Color, StartX, CurY, FontSize, bBold);
 	}
 }
 
@@ -826,71 +994,72 @@ void AProtoHUD::DrawTacticalPortraitEmblem(
 		return;
 	}
 
-	// Dark military OVA tactical portrait frame
-	DrawRect(FLinearColor(0.02f, 0.04f, 0.07f, 0.96f), X, Y, W, H);
-	DrawLine(X, Y, X + W, Y, Accent, 2.0f);
-	DrawLine(X, Y + H, X + W, Y + H, Accent * 0.65f, 1.5f);
-	DrawLine(X, Y, X, Y + H, Accent * 0.55f, 1.0f);
-	DrawLine(X + W, Y, X + W, Y + H, Accent * 0.55f, 1.0f);
-
-	// Subtle horizontal CRT scanlines inside portrait frame
-	for (float Sy = Y + 8.0f; Sy < Y + H - 24.0f; Sy += 8.0f)
+	const FLinearColor InkBlack(0.01f, 0.014f, 0.02f, 1.0f);
+	auto DrawInkedRect = [this, &InkBlack](const FLinearColor& Fill, float RX, float RY, float RW, float RH)
 	{
-		DrawLine(X + 2.0f, Sy, X + W - 2.0f, Sy, FLinearColor(Accent.R, Accent.G, Accent.B, 0.08f), 1.0f);
+		DrawRect(Fill, RX, RY, RW, RH);
+		DrawLine(RX, RY, RX + RW, RY, InkBlack, 1.8f);
+		DrawLine(RX, RY + RH, RX + RW, RY + RH, InkBlack, 1.8f);
+		DrawLine(RX, RY, RX, RY + RH, InkBlack, 1.8f);
+		DrawLine(RX + RW, RY, RX + RW, RY + RH, InkBlack, 1.8f);
+	};
+
+	// Ligne Claire industrial cel portrait card with matte Tokyo-Bay backdrop & bold black ink border
+	DrawInkedRect(FLinearColor(0.06f, 0.09f, 0.115f, 0.98f), X, Y, W, H);
+	DrawRect(Accent, X + 2.0f, Y + 2.0f, W - 4.0f, 4.0f);
+
+	// Fine Patlabor drafting grid inside portrait frame
+	for (float Sy = Y + 14.0f; Sy < Y + H - 24.0f; Sy += 10.0f)
+	{
+		DrawLine(X + 3.0f, Sy, X + W - 3.0f, Sy, FLinearColor(Accent.R, Accent.G, Accent.B, 0.09f), 1.0f);
 	}
 
-	// Stylized 80s-90s SF Anime Bust Silhouette tailored to each species/character
+	// Bold-inked Ligne Claire character bust silhouette
 	const float Cx = X + W * 0.5f;
-	const float BaseY = Y + H - 30.0f;
-	const FLinearColor BodyDark(0.11f, 0.14f, 0.19f, 0.96f);
-	const FLinearColor SkinTone(0.76f, 0.78f, 0.80f, 0.92f);
+	const float BaseY = Y + H - 28.0f;
+	const FLinearColor JacketSlate(0.18f, 0.23f, 0.27f, 1.0f);
+	const FLinearColor SkinCel(0.84f, 0.80f, 0.75f, 1.0f);
 
-	// Shoulders & collar
-	DrawRect(BodyDark, Cx - 42.0f, BaseY - 38.0f, 84.0f, 38.0f);
-	DrawRect(Accent * 0.75f, Cx - 42.0f, BaseY - 38.0f, 84.0f, 6.0f);
+	DrawInkedRect(JacketSlate, Cx - 44.0f, BaseY - 38.0f, 88.0f, 38.0f);
+	DrawInkedRect(Accent * 0.82f, Cx - 44.0f, BaseY - 38.0f, 88.0f, 7.0f);
 
 	if (PortraitCode == TEXT("TARSEM"))
 	{
-		// Tall slender Belari silhouette + dual amber cheek fins
-		DrawRect(FLinearColor(0.22f, 0.17f, 0.10f, 0.95f), Cx - 17.0f, BaseY - 94.0f, 34.0f, 52.0f);
-		DrawRect(Accent, Cx - 23.0f, BaseY - 82.0f, 5.0f, 22.0f);
-		DrawRect(Accent, Cx + 18.0f, BaseY - 82.0f, 5.0f, 22.0f);
-		DrawRect(FLinearColor(1.0f, 0.86f, 0.35f, 1.0f), Cx - 11.0f, BaseY - 72.0f, 8.0f, 4.0f);
-		DrawRect(FLinearColor(1.0f, 0.86f, 0.35f, 1.0f), Cx + 3.0f, BaseY - 72.0f, 8.0f, 4.0f);
+		DrawInkedRect(FLinearColor(0.36f, 0.28f, 0.16f, 1.0f), Cx - 17.0f, BaseY - 94.0f, 34.0f, 52.0f);
+		DrawInkedRect(Accent, Cx - 24.0f, BaseY - 82.0f, 6.0f, 22.0f);
+		DrawInkedRect(Accent, Cx + 18.0f, BaseY - 82.0f, 6.0f, 22.0f);
+		DrawRect(FLinearColor(1.0f, 0.86f, 0.30f, 1.0f), Cx - 11.0f, BaseY - 72.0f, 8.0f, 4.0f);
+		DrawRect(FLinearColor(1.0f, 0.86f, 0.30f, 1.0f), Cx + 3.0f, BaseY - 72.0f, 8.0f, 4.0f);
 	}
 	else if (PortraitCode == TEXT("SERAPH"))
 	{
-		// Machine-Monk armored cowl + triple golden optical sensors
-		DrawRect(FLinearColor(0.16f, 0.15f, 0.13f, 0.98f), Cx - 24.0f, BaseY - 92.0f, 48.0f, 50.0f);
-		DrawRect(Accent, Cx - 14.0f, BaseY - 76.0f, 8.0f, 8.0f);
-		DrawRect(Accent, Cx - 4.0f, BaseY - 82.0f, 8.0f, 8.0f);
-		DrawRect(Accent, Cx + 6.0f, BaseY - 76.0f, 8.0f, 8.0f);
-		DrawLine(Cx - 26.0f, BaseY - 95.0f, Cx + 26.0f, BaseY - 95.0f, Accent, 2.5f);
+		DrawInkedRect(FLinearColor(0.24f, 0.23f, 0.20f, 1.0f), Cx - 24.0f, BaseY - 92.0f, 48.0f, 50.0f);
+		DrawInkedRect(Accent, Cx - 15.0f, BaseY - 76.0f, 9.0f, 9.0f);
+		DrawInkedRect(Accent, Cx - 4.5f, BaseY - 83.0f, 9.0f, 9.0f);
+		DrawInkedRect(Accent, Cx + 6.0f, BaseY - 76.0f, 9.0f, 9.0f);
+		DrawLine(Cx - 28.0f, BaseY - 96.0f, Cx + 28.0f, BaseY - 96.0f, Accent, 2.5f);
 	}
 	else if (PortraitCode == TEXT("NUL"))
 	{
-		// Orpin acoustic bio-helm + cyan wave ring
-		DrawRect(FLinearColor(0.08f, 0.18f, 0.18f, 0.96f), Cx - 26.0f, BaseY - 86.0f, 52.0f, 46.0f);
-		DrawRect(Accent, Cx - 18.0f, BaseY - 70.0f, 36.0f, 10.0f);
+		DrawInkedRect(FLinearColor(0.14f, 0.28f, 0.28f, 1.0f), Cx - 26.0f, BaseY - 86.0f, 52.0f, 46.0f);
+		DrawInkedRect(Accent, Cx - 18.0f, BaseY - 70.0f, 36.0f, 11.0f);
 		DrawLine(Cx - 20.0f, BaseY - 52.0f, Cx + 20.0f, BaseY - 52.0f, Accent, 2.0f);
 	}
 	else if (PortraitCode == TEXT("KYLE"))
 	{
-		// Crimson salvage pilot jacket + red tactical mono-visor
-		DrawRect(FLinearColor(0.32f, 0.08f, 0.08f, 0.98f), Cx - 44.0f, BaseY - 40.0f, 88.0f, 40.0f);
-		DrawRect(SkinTone, Cx - 20.0f, BaseY - 88.0f, 40.0f, 44.0f);
-		DrawRect(FLinearColor(0.14f, 0.06f, 0.07f, 0.98f), Cx - 22.0f, BaseY - 94.0f, 44.0f, 14.0f);
-		DrawRect(FLinearColor(1.0f, 0.18f, 0.18f, 1.0f), Cx - 16.0f, BaseY - 74.0f, 32.0f, 7.0f);
+		DrawInkedRect(FLinearColor(0.56f, 0.14f, 0.12f, 1.0f), Cx - 44.0f, BaseY - 40.0f, 88.0f, 40.0f);
+		DrawInkedRect(SkinCel, Cx - 20.0f, BaseY - 88.0f, 40.0f, 44.0f);
+		DrawInkedRect(FLinearColor(0.16f, 0.10f, 0.11f, 1.0f), Cx - 22.0f, BaseY - 95.0f, 44.0f, 15.0f);
+		DrawInkedRect(FLinearColor(0.96f, 0.20f, 0.16f, 1.0f), Cx - 16.0f, BaseY - 74.0f, 32.0f, 8.0f);
 	}
 	else
 	{
-		// Vauban / Marcel OVA human investigator portrait + visor/collar
-		DrawRect(SkinTone, Cx - 19.0f, BaseY - 88.0f, 38.0f, 44.0f);
-		DrawRect(FLinearColor(0.10f, 0.12f, 0.16f, 0.98f), Cx - 21.0f, BaseY - 94.0f, 42.0f, 15.0f);
-		DrawRect(Accent, Cx - 14.0f, BaseY - 73.0f, 28.0f, 5.0f);
+		DrawInkedRect(SkinCel, Cx - 19.0f, BaseY - 88.0f, 38.0f, 44.0f);
+		DrawInkedRect(FLinearColor(0.14f, 0.17f, 0.21f, 1.0f), Cx - 21.0f, BaseY - 95.0f, 42.0f, 16.0f);
+		DrawInkedRect(Accent, Cx - 14.0f, BaseY - 73.0f, 28.0f, 6.0f);
 	}
 
-	// Animated voice waveform equalizer bar along bottom of portrait card
+	// Crisp CRT phosphor voice waveform equalizer
 	const float TimeSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
 	const int32 NumBars = 12;
 	const float BarAreaW = W - 16.0f;
@@ -899,8 +1068,8 @@ void AProtoHUD::DrawTacticalPortraitEmblem(
 	{
 		const float Wave = bIsSpeaking
 			? (0.25f + 0.75f * FMath::Abs(FMath::Sin(TimeSec * 14.0f + i * 0.75f)))
-			: 0.15f;
-		const float BarH = 16.0f * Wave;
+			: 0.16f;
+		const float BarH = 15.0f * Wave;
 		DrawRect(
 			Accent * (bIsSpeaking ? 1.0f : 0.45f),
 			X + 8.0f + i * BarStep,
@@ -923,7 +1092,16 @@ void AProtoHUD::DrawStoryNpcMarkersAndBarks()
 	const APawn* PlayerPawn = PC->GetPawn();
 	const FVector PlayerLoc = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
 
-	// Track closest NPC so only the closest bark is shown prominently if multiple overlap
+	auto EstimateVisualWidthPx = [](const FString& Str, float FontSizePx) -> float
+	{
+		float Units = 0.0f;
+		for (TCHAR Ch : Str)
+		{
+			Units += (Ch >= 0x1100) ? 1.50f : 0.76f;
+		}
+		return Units * FontSizePx;
+	};
+
 	AProtoStoryNPC* ClosestBarkNpc = nullptr;
 	float ClosestBarkDistSq = TNumericLimits<float>::Max();
 
@@ -942,7 +1120,7 @@ void AProtoHUD::DrawStoryNpcMarkersAndBarks()
 			ClosestBarkNpc = Npc;
 		}
 
-		const float HeadOffsetZ = (Npc->Archetype == EProtoNpcArchetype::BelariWorker) ? 228.0f : 204.0f;
+		const float HeadOffsetZ = (Npc->Archetype == EProtoNpcArchetype::BelariWorker) ? 232.0f : 208.0f;
 		FVector2D ScreenPos;
 		if (!PC->ProjectWorldLocationToScreen(Npc->GetActorLocation() + FVector(0.0, 0.0, HeadOffsetZ), ScreenPos, true))
 		{
@@ -957,62 +1135,60 @@ void AProtoHUD::DrawStoryNpcMarkersAndBarks()
 		const FLinearColor Accent = Npc->GetAccentColor();
 		const FString Marker = Npc->GetQuestMarkerSymbol(GS);
 
-		// Quest marker badge (! / !! / ? / star) floating cleanly above nameplate
+		// Bold Ligne Claire Quest Marker (! / !! / ? / star)
 		if (!Marker.IsEmpty())
 		{
-			const float MW = 26.0f;
-			const float MH = 22.0f;
+			const float MW = 28.0f;
+			const float MH = 24.0f;
 			const float MX = ScreenPos.X - MW * 0.5f;
-			const float MY = ScreenPos.Y - 48.0f;
+			const float MY = ScreenPos.Y - 54.0f;
 			const FLinearColor MarkerBg = (Marker == TEXT("!!"))
-				? FLinearColor(0.75f, 0.08f, 0.10f, 0.96f)
-				: (Marker == TEXT("★") ? FLinearColor(0.10f, 0.58f, 0.38f, 0.96f) : FLinearColor(0.10f, 0.14f, 0.20f, 0.90f));
+				? FLinearColor(0.76f, 0.12f, 0.12f, 0.96f)
+				: (Marker == TEXT("★") ? FLinearColor(0.12f, 0.56f, 0.38f, 0.96f) : FLinearColor(0.10f, 0.14f, 0.18f, 0.94f));
 			const FLinearColor MarkerTxt = (Marker == TEXT("!") || Marker == TEXT("!!"))
 				? FLinearColor(1.0f, 0.88f, 0.28f, 1.0f)
-				: FLinearColor(0.82f, 0.96f, 1.0f, 1.0f);
-			DrawRect(MarkerBg, MX, MY, MW, MH);
-			DrawLine(MX, MY, MX + MW, MY, Accent, 2.0f);
-			DrawText(Marker, MarkerTxt, MX + (Marker.Len() > 1 ? 5.0f : 9.0f), MY + 3.0f);
+				: FLinearColor(0.86f, 0.96f, 1.0f, 1.0f);
+			DrawLigneBox(MX, MY, MW, MH, MarkerBg, Accent, 0.0f, false);
+			DrawLigneText(Marker, MarkerTxt, MX + (Marker.Len() > 1 ? 6.0f : 10.0f), MY + 2.0f, 11, true);
 		}
 
-		// Nameplate + [E] TALK interactive RPG prompt
+		// Nameplate + [E] 대화 RPG prompt
 		const FString Label = bInRange
-			? FString::Printf(TEXT("[E] TALK // %s"), *Npc->DisplayName)
+			? FString::Printf(TEXT("[E] 대화 // %s"), *Npc->DisplayName)
 			: FString::Printf(TEXT("%s  (%s)"), *Npc->DisplayName, *Npc->RoleTag);
-		const float PlateW = FMath::Clamp(static_cast<float>(Label.Len()) * 7.5f + 18.0f, 110.0f, 340.0f);
+		const float PlateW = FMath::Clamp(EstimateVisualWidthPx(Label, 9.5f) + 24.0f, 116.0f, 340.0f);
 		const float PlateX = ScreenPos.X - PlateW * 0.5f;
-		const float PlateY = ScreenPos.Y - 22.0f;
+		const float PlateY = ScreenPos.Y - 26.0f;
 		const FLinearColor PlateBg = bInRange
-			? FLinearColor(0.18f, 0.12f, 0.03f, 0.94f)
-			: FLinearColor(0.03f, 0.05f, 0.09f, 0.84f);
+			? FLinearColor(0.24f, 0.16f, 0.04f, 0.96f)
+			: FLinearColor(0.07f, 0.10f, 0.13f, 0.90f);
 		const FLinearColor PlateTxt = bInRange
-			? FLinearColor(1.0f, 0.90f, 0.38f, 1.0f)
-			: FLinearColor(0.88f, 0.94f, 0.98f, 0.95f);
+			? FLinearColor(1.0f, 0.90f, 0.36f, 1.0f)
+			: FLinearColor(0.90f, 0.94f, 0.97f, 0.98f);
 
-		DrawRect(PlateBg, PlateX, PlateY, PlateW, 22.0f);
-		DrawRect(Accent, PlateX, PlateY, 3.5f, 22.0f);
-		DrawText(Label, PlateTxt, PlateX + 9.0f, PlateY + 4.0f);
+		DrawLigneBox(PlateX, PlateY, PlateW, 25.0f, PlateBg, Accent, 4.0f, false);
+		DrawLigneText(Label, PlateTxt, PlateX + 10.0f, PlateY + 4.0f, 9, bInRange);
 	}
 
-	// Render overhead RPG speech bubble (Bark) for the closest nearby NPC
+	// Render bold-inked Ligne Claire overhead RPG speech bubble (Bark) for closest nearby NPC
 	if (IsValid(ClosestBarkNpc))
 	{
 		const FString Bark = ClosestBarkNpc->GetContextualBark(GS);
 		if (!Bark.IsEmpty())
 		{
-			const float HeadOffsetZ = (ClosestBarkNpc->Archetype == EProtoNpcArchetype::BelariWorker) ? 286.0f : 262.0f;
+			const float HeadOffsetZ = (ClosestBarkNpc->Archetype == EProtoNpcArchetype::BelariWorker) ? 290.0f : 266.0f;
 			FVector2D BarkPos;
 			if (PC->ProjectWorldLocationToScreen(ClosestBarkNpc->GetActorLocation() + FVector(0.0, 0.0, HeadOffsetZ), BarkPos, true))
 			{
-				const float BubbleW = FMath::Clamp(static_cast<float>(Bark.Len()) * 6.8f + 22.0f, 210.0f, 430.0f);
-				const float BubbleH = (Bark.Len() > 54) ? 44.0f : 26.0f;
+				const float EstW = EstimateVisualWidthPx(Bark, 9.5f);
+				const float BubbleW = FMath::Clamp(EstW + 28.0f, 220.0f, 440.0f);
+				const float BubbleH = (EstW > (BubbleW - 24.0f)) ? 50.0f : 30.0f;
 				const float BX = FMath::Clamp(BarkPos.X - BubbleW * 0.5f, 18.0f, Canvas->SizeX - BubbleW - 18.0f);
-				const float BY = FMath::Clamp(BarkPos.Y - BubbleH, 108.0f, Canvas->SizeY - 160.0f);
+				const float BY = FMath::Clamp(BarkPos.Y - BubbleH, 120.0f, Canvas->SizeY - 175.0f);
 				const FLinearColor Accent = ClosestBarkNpc->GetAccentColor();
 
-				DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.88f), BX, BY, BubbleW, BubbleH);
-				DrawLine(BX, BY, BX + BubbleW, BY, Accent, 1.5f);
-				DrawWrappedCanvasText(Bark, FLinearColor(0.92f, 0.96f, 1.0f, 0.98f), BX + 10.0f, BY + 5.0f, BubbleW - 20.0f, 18.0f, 0.92f);
+				DrawLigneBox(BX, BY, BubbleW, BubbleH, FLinearColor(0.06f, 0.09f, 0.12f, 0.94f), Accent, 4.0f, false);
+				DrawWrappedCanvasText(Bark, FLinearColor(0.94f, 0.96f, 0.98f, 1.0f), BX + 12.0f, BY + 5.0f, BubbleW - 22.0f, 19.0f, 9, false);
 			}
 		}
 	}
@@ -1025,7 +1201,7 @@ void AProtoHUD::DrawRPGDialogueOverlay()
 		return;
 	}
 
-	const AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController());
+	AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController());
 	if (!PC || !PC->IsDialogueActive())
 	{
 		return;
@@ -1035,131 +1211,149 @@ void AProtoHUD::DrawRPGDialogueOverlay()
 	const float W = Canvas->SizeX;
 	const float H = Canvas->SizeY;
 
-	// 1. Subtle RPG cinematic top/bottom framing bands (preserves the zoomed-in 3D two-shot!)
-	const float TopBandH = 42.0f;
-	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.82f), 0.0f, 0.0f, W, TopBandH);
-	DrawLine(0.0f, TopBandH, W, TopBandH, Node.AccentColor * 0.65f, 1.5f);
-	DrawText(
-		TEXT("INTERACTIVE STORY MODE // BELFORT CLAMP-07"),
-		FLinearColor(0.70f, 0.84f, 0.94f, 0.90f),
-		24.0f,
-		13.0f);
-	DrawText(
-		TEXT("[1-4] Choose   [SPACE / E / LMB] Advance   [ESC] Close"),
-		FLinearColor(0.74f, 0.86f, 0.95f, 0.90f),
-		W - 410.0f,
-		13.0f);
+	float MouseX = -1000.0f;
+	float MouseY = -1000.0f;
+	const bool bHasMouse = PC->GetMousePosition(MouseX, MouseY);
+	int32 HoveredChoiceIdx = INDEX_NONE;
 
-	// 2. Main Bottom RPG Dialogue Panel
+	// 1. Patlabor/GITS Top Scope Framing Bar with Ligne Claire ink rule
+	const float TopBandH = 44.0f;
+	DrawRect(FLinearColor(0.025f, 0.036f, 0.048f, 0.92f), 0.0f, 0.0f, W, TopBandH);
+	DrawLine(0.0f, TopBandH, W, TopBandH, FLinearColor(0.01f, 0.014f, 0.02f, 1.0f), 2.5f);
+	DrawLine(0.0f, TopBandH - 2.0f, W, TopBandH - 2.0f, Node.AccentColor * 0.85f, 1.5f);
+	DrawLigneText(TEXT("INTERACTIVE STORY // 벨포르 도크 클램프-07 [TYPE-98 ARCHIVE]"), FLinearColor(0.80f, 0.88f, 0.92f, 0.95f), 24.0f, 12.0f, 10, true);
+	DrawLigneText(TEXT("[마우스 클릭 / 1~4] 선택   [SPACE / E] 진행   [ESC] 닫기"), FLinearColor(0.84f, 0.90f, 0.94f, 0.95f), W - 440.0f, 12.0f, 10, false);
+
+	// 2. Main Bottom Ligne Claire Bold-Inked RPG Dialogue Panel
 	const int32 NumChoices = Node.Choices.Num();
-	const float PanelW = FMath::Min(1040.0f, W - 64.0f);
-	const float PanelH = (NumChoices > 0) ? (184.0f + NumChoices * 30.0f) : 186.0f;
+	const float ChoiceRowH = 30.0f;
+	const float ChoiceStepY = 35.0f;
+	const float PanelW = FMath::Min(1080.0f, W - 56.0f);
+	const float PanelH = (NumChoices > 0) ? (198.0f + NumChoices * ChoiceStepY) : 200.0f;
 	const float PanelX = (W - PanelW) * 0.5f;
 	const float PanelY = H - PanelH - 18.0f;
 
-	DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.94f), PanelX, PanelY, PanelW, PanelH);
-	DrawRect(Node.AccentColor, PanelX, PanelY, 5.0f, PanelH);
-	DrawLine(PanelX, PanelY, PanelX + PanelW, PanelY, Node.AccentColor, 2.0f);
+	DrawLigneBox(PanelX, PanelY, PanelW, PanelH, FLinearColor(0.065f, 0.092f, 0.118f, 0.96f), Node.AccentColor, 7.0f, true);
 
-	// Left OVA Tactical Portrait Emblem
-	const float PortX = PanelX + 18.0f;
-	const float PortY = PanelY + 16.0f;
-	const float PortW = 128.0f;
+	// Left Ligne Claire Tactical Portrait Card
+	const float PortX = PanelX + 20.0f;
+	const float PortY = PanelY + 18.0f;
+	const float PortW = 132.0f;
 	const float PortH = 148.0f;
 	const bool bSpeaking = !PC->IsDialogueTypewriterFinished();
 	DrawTacticalPortraitEmblem(PortX, PortY, PortW, PortH, Node.PortraitCode, Node.AccentColor, bSpeaking);
 
-	// Mood tag below portrait
-	DrawRect(FLinearColor(0.06f, 0.09f, 0.14f, 0.95f), PortX, PortY + PortH + 4.0f, PortW, 20.0f);
-	DrawText(
-		FString::Printf(TEXT("MOOD: %s"), *Node.SpeakerMood),
+	// Mood Stencil Tag below Portrait
+	DrawLigneBox(PortX, PortY + PortH + 6.0f, PortW, 24.0f, FLinearColor(0.05f, 0.075f, 0.10f, 0.96f), Node.AccentColor, 3.0f, false);
+	DrawLigneText(
+		FString::Printf(TEXT("감정: %s"), *Node.SpeakerMood),
 		Node.AccentColor,
-		PortX + 8.0f,
-		PortY + PortH + 6.0f,
-		nullptr,
-		0.88f);
+		PortX + 10.0f,
+		PortY + PortH + 9.0f,
+		9,
+		true);
 
 	// Speaker Nameplate + Role
-	const float TextX = PortX + PortW + 22.0f;
-	const float TextW = PanelW - (PortW + 58.0f);
-	DrawText(Node.SpeakerName, FLinearColor(0.98f, 0.99f, 1.0f, 1.0f), TextX, PanelY + 14.0f, nullptr, 1.28f);
-	DrawText(Node.SpeakerRole, Node.AccentColor, TextX + 220.0f, PanelY + 19.0f, nullptr, 0.95f);
-	DrawLine(TextX, PanelY + 42.0f, TextX + TextW, PanelY + 42.0f, FLinearColor(Node.AccentColor.R, Node.AccentColor.G, Node.AccentColor.B, 0.35f), 1.0f);
+	const float TextX = PortX + PortW + 24.0f;
+	const float TextW = PanelW - (PortW + 64.0f);
+	DrawLigneText(Node.SpeakerName, FLinearColor(0.98f, 0.99f, 1.0f, 1.0f), TextX, PanelY + 14.0f, 15, true);
+	DrawLigneText(Node.SpeakerRole, Node.AccentColor, TextX + 175.0f, PanelY + 19.0f, 10, true);
+	DrawLine(TextX, PanelY + 46.0f, TextX + TextW, PanelY + 46.0f, FLinearColor(0.01f, 0.015f, 0.02f, 0.95f), 2.0f);
+	DrawLine(TextX, PanelY + 48.0f, TextX + TextW, PanelY + 48.0f, FLinearColor(Node.AccentColor.R, Node.AccentColor.G, Node.AccentColor.B, 0.45f), 1.0f);
 
 	// Stage Direction Cue
-	float BodyY = PanelY + 50.0f;
+	float BodyY = PanelY + 55.0f;
 	if (!Node.StageDirection.IsEmpty())
 	{
-		DrawWrappedCanvasText(Node.StageDirection, FLinearColor(0.62f, 0.78f, 0.88f, 0.92f), TextX, BodyY, TextW, 18.0f, 0.92f);
-		BodyY += (Node.StageDirection.Len() > 96) ? 40.0f : 24.0f;
+		DrawWrappedCanvasText(Node.StageDirection, FLinearColor(0.64f, 0.80f, 0.86f, 0.96f), TextX, BodyY, TextW, 19.0f, 10, false);
+		BodyY += (Node.StageDirection.Len() > 54) ? 40.0f : 24.0f;
 	}
 
-	// Typewriter-Revealed Spoken Dialogue Line
+	// Typewriter-Revealed Korean Dialogue Line
 	const FString RevealedText = PC->GetTypewriterRevealedLine();
-	DrawWrappedCanvasText(RevealedText, FLinearColor(0.95f, 0.97f, 1.0f, 1.0f), TextX, BodyY, TextW, 22.0f, 1.08f);
+	DrawWrappedCanvasText(RevealedText, FLinearColor(0.96f, 0.97f, 0.99f, 1.0f), TextX, BodyY, TextW, 24.0f, 12, false);
 
-	// Branching RPG Choices OR Linear Continue Prompt
+	// Interactive Branching Choices (Keyboard [1-4] AND Mouse Hover + Click!)
 	if (NumChoices > 0)
 	{
-		float ChoiceY = PanelY + PanelH - (NumChoices * 30.0f) - 12.0f;
+		float ChoiceY = PanelY + PanelH - (NumChoices * ChoiceStepY) - 12.0f;
 		for (int32 i = 0; i < NumChoices; ++i)
 		{
 			const FProtoDialogueChoice& Choice = Node.Choices[i];
 			FString LockReason;
 			const bool bUnlocked = PC->IsDialogueChoiceUnlocked(Choice, LockReason);
 
-			FLinearColor TagCol(0.45f, 0.88f, 0.98f, 1.0f);
-			FLinearColor RowBg(0.05f, 0.09f, 0.14f, 0.92f);
+			const bool bHovered = bHasMouse
+				&& MouseX >= TextX && MouseX <= (TextX + TextW)
+				&& MouseY >= ChoiceY && MouseY <= (ChoiceY + ChoiceRowH);
+			if (bHovered)
+			{
+				HoveredChoiceIdx = i;
+			}
+
+			FLinearColor TagCol(0.36f, 0.84f, 0.86f, 1.0f);
+			FLinearColor RowBg(0.095f, 0.135f, 0.172f, 0.95f);
 			if (!bUnlocked)
 			{
-				TagCol = FLinearColor(0.48f, 0.52f, 0.58f, 0.85f);
-				RowBg = FLinearColor(0.04f, 0.05f, 0.07f, 0.86f);
+				TagCol = FLinearColor(0.45f, 0.50f, 0.55f, 0.85f);
+				RowBg = FLinearColor(0.055f, 0.068f, 0.082f, 0.90f);
 			}
-			else if (Choice.bTriggersBossConfrontation || Choice.ChoiceTag.Contains(TEXT("ACCUSATION")) || Choice.ChoiceTag.Contains(TEXT("ENGAGE")))
+			else if (Choice.bTriggersBossConfrontation || Choice.ChoiceTag.Contains(TEXT("지목")) || Choice.ChoiceTag.Contains(TEXT("보스")) || Choice.ChoiceTag.Contains(TEXT("ACCUSATION")))
 			{
-				TagCol = FLinearColor(1.0f, 0.36f, 0.32f, 1.0f);
-				RowBg = FLinearColor(0.18f, 0.05f, 0.06f, 0.94f);
+				TagCol = FLinearColor(0.96f, 0.30f, 0.24f, 1.0f);
+				RowBg = FLinearColor(0.22f, 0.07f, 0.07f, 0.96f);
 			}
-			else if (Choice.ChoiceTag.Contains(TEXT("EVIDENCE")))
+			else if (Choice.ChoiceTag.Contains(TEXT("증거")) || Choice.ChoiceTag.Contains(TEXT("EVIDENCE")))
 			{
-				TagCol = FLinearColor(1.0f, 0.84f, 0.28f, 1.0f);
-				RowBg = FLinearColor(0.16f, 0.12f, 0.04f, 0.94f);
+				TagCol = FLinearColor(0.98f, 0.78f, 0.22f, 1.0f);
+				RowBg = FLinearColor(0.20f, 0.15f, 0.04f, 0.96f);
 			}
-			else if (Choice.ChoiceTag.Contains(TEXT("EMPATHY")))
+			else if (Choice.ChoiceTag.Contains(TEXT("공감")) || Choice.ChoiceTag.Contains(TEXT("EMPATHY")))
 			{
-				TagCol = FLinearColor(0.38f, 0.94f, 0.68f, 1.0f);
+				TagCol = FLinearColor(0.32f, 0.90f, 0.68f, 1.0f);
 			}
 
-			DrawRect(RowBg, TextX, ChoiceY, TextW, 25.0f);
-			DrawRect(TagCol, TextX, ChoiceY, 3.5f, 25.0f);
+			if (bHovered && bUnlocked)
+			{
+				RowBg = FLinearColor(
+					FMath::Min(RowBg.R + 0.10f, 1.0f),
+					FMath::Min(RowBg.G + 0.11f, 1.0f),
+					FMath::Min(RowBg.B + 0.10f, 1.0f),
+					1.0f);
+			}
 
+			DrawLigneBox(TextX, ChoiceY, TextW, ChoiceRowH, RowBg, bHovered ? FLinearColor(1.0f, 0.88f, 0.32f, 1.0f) : TagCol, 5.0f, false);
+
+			const FString Prefix = bHovered ? TEXT("▶ ") : TEXT("");
 			const FString RowLabel = bUnlocked
-				? FString::Printf(TEXT("[%d] %s  %s"), i + 1, *Choice.ChoiceTag, *Choice.ChoiceText)
-				: FString::Printf(TEXT("[%d] [LOCKED] %s  (%s)"), i + 1, *Choice.ChoiceText, *LockReason);
+				? FString::Printf(TEXT("%s[%d] %s  %s"), *Prefix, i + 1, *Choice.ChoiceTag, *Choice.ChoiceText)
+				: FString::Printf(TEXT("%s[%d] [잠금] %s  (%s)"), *Prefix, i + 1, *Choice.ChoiceText, *LockReason);
 
-			DrawText(
+			DrawLigneText(
 				RowLabel,
-				bUnlocked ? FLinearColor(0.94f, 0.97f, 1.0f, 1.0f) : FLinearColor(0.52f, 0.56f, 0.64f, 0.90f),
-				TextX + 10.0f,
-				ChoiceY + 5.0f,
-				nullptr,
-				0.96f);
-			ChoiceY += 30.0f;
+				bUnlocked ? (bHovered ? FLinearColor(1.0f, 0.95f, 0.68f, 1.0f) : FLinearColor(0.95f, 0.97f, 0.99f, 1.0f)) : FLinearColor(0.55f, 0.60f, 0.66f, 0.92f),
+				TextX + 12.0f,
+				ChoiceY + 6.0f,
+				10,
+				bHovered || Choice.bIsCriticalBeat);
+			ChoiceY += ChoiceStepY;
 		}
 	}
 	else
 	{
-		const FString Prompt = bSpeaking ? TEXT("[SPACE / E] REVEAL ALL") : TEXT("[SPACE / E / LMB] CONTINUE  >>");
-		DrawRect(FLinearColor(0.06f, 0.11f, 0.17f, 0.92f), PanelX + PanelW - 252.0f, PanelY + PanelH - 34.0f, 236.0f, 24.0f);
-		DrawText(Prompt, Node.AccentColor, PanelX + PanelW - 242.0f, PanelY + PanelH - 29.0f);
+		const FString Prompt = bSpeaking ? TEXT("[클릭 / SPACE / E] 전체 보기") : TEXT("[클릭 / SPACE / E] 다음 진행  >>");
+		DrawLigneBox(PanelX + PanelW - 260.0f, PanelY + PanelH - 38.0f, 240.0f, 26.0f, FLinearColor(0.10f, 0.15f, 0.19f, 0.96f), Node.AccentColor, 4.0f, false);
+		DrawLigneText(Prompt, Node.AccentColor, PanelX + PanelW - 246.0f, PanelY + PanelH - 33.0f, 10, true);
 	}
 
-	// Locked choice feedback strip if player pressed a clue-gated choice early
+	PC->SetHoveredDialogueChoiceIndex(HoveredChoiceIdx);
+
+	// Locked choice feedback alert banner
 	const FString LockedFeedback = PC->GetActiveLockedChoiceFeedback();
 	if (!LockedFeedback.IsEmpty())
 	{
-		DrawRect(FLinearColor(0.58f, 0.08f, 0.10f, 0.95f), TextX, PanelY - 28.0f, TextW, 24.0f);
-		DrawText(LockedFeedback, FLinearColor(1.0f, 0.92f, 0.88f, 1.0f), TextX + 12.0f, PanelY - 23.0f);
+		DrawLigneBox(TextX, PanelY - 34.0f, TextW, 28.0f, FLinearColor(0.58f, 0.10f, 0.10f, 0.96f), FLinearColor(1.0f, 0.80f, 0.28f, 1.0f), 6.0f, false);
+		DrawLigneText(LockedFeedback, FLinearColor(1.0f, 0.95f, 0.90f, 1.0f), TextX + 14.0f, PanelY - 29.0f, 10, true);
 	}
 }
 
@@ -1189,29 +1383,35 @@ void AProtoHUD::DrawStoryChapterBanner()
 	}
 	Alpha = FMath::Clamp(Alpha, 0.0f, 1.0f);
 
-	const float BannerW = FMath::Min(680.0f, Canvas->SizeX - 80.0f);
-	const float BannerH = 68.0f;
+	const float BannerW = FMath::Min(720.0f, Canvas->SizeX - 80.0f);
+	const float BannerH = 74.0f;
 	const float BannerX = (Canvas->SizeX - BannerW) * 0.5f;
 	const float BannerY = 58.0f;
 
-	DrawRect(FLinearColor(0.02f, 0.04f, 0.07f, 0.88f * Alpha), BannerX, BannerY, BannerW, BannerH);
-	DrawLine(BannerX, BannerY, BannerX + BannerW, BannerY, FLinearColor(0.95f, 0.76f, 0.36f, 0.95f * Alpha), 2.0f);
-	DrawLine(BannerX, BannerY + BannerH, BannerX + BannerW, BannerY + BannerH, FLinearColor(0.32f, 0.78f, 0.96f, 0.65f * Alpha), 1.5f);
+	DrawLigneBox(
+		BannerX,
+		BannerY,
+		BannerW,
+		BannerH,
+		FLinearColor(0.06f, 0.09f, 0.115f, 0.94f * Alpha),
+		FLinearColor(0.92f, 0.70f, 0.20f, Alpha),
+		7.0f,
+		true);
 
-	DrawText(
+	DrawLigneText(
 		GS->GetActiveChapterBannerTitle(),
-		FLinearColor(0.98f, 0.86f, 0.48f, Alpha),
+		FLinearColor(0.98f, 0.84f, 0.36f, Alpha),
 		BannerX + 22.0f,
 		BannerY + 11.0f,
-		nullptr,
-		1.28f);
-	DrawText(
+		14,
+		true);
+	DrawLigneText(
 		GS->GetActiveChapterBannerSubtitle(),
-		FLinearColor(0.84f, 0.92f, 0.98f, 0.95f * Alpha),
+		FLinearColor(0.86f, 0.93f, 0.96f, 0.96f * Alpha),
 		BannerX + 22.0f,
-		BannerY + 41.0f,
-		nullptr,
-		0.95f);
+		BannerY + 43.0f,
+		10,
+		false);
 }
 
 void AProtoHUD::DrawRadioCommsStrip()
@@ -1229,7 +1429,6 @@ void AProtoHUD::DrawRadioCommsStrip()
 		return;
 	}
 
-	// Avoid overlapping with recent clue inspection card
 	if (GS->GetSecondsSinceLastClueInspect() <= 9.0f)
 	{
 		return;
@@ -1246,102 +1445,149 @@ void AProtoHUD::DrawRadioCommsStrip()
 	}
 	Alpha = FMath::Clamp(Alpha, 0.0f, 1.0f);
 
-	const float CardW = FMath::Min(740.0f, Canvas->SizeX - 60.0f);
-	const float CardH = 68.0f;
+	const float CardW = FMath::Min(780.0f, Canvas->SizeX - 60.0f);
+	const float CardH = 74.0f;
 	const float CardX = (Canvas->SizeX - CardW) * 0.5f;
-	const float CardY = Canvas->SizeY - 166.0f;
+	const float CardY = Canvas->SizeY - 172.0f;
 
-	DrawRect(FLinearColor(0.02f, 0.05f, 0.09f, 0.90f * Alpha), CardX, CardY, CardW, CardH);
-	DrawRect(FLinearColor(0.32f, 0.84f, 0.98f, 0.95f * Alpha), CardX, CardY, 4.0f, CardH);
-	DrawText(
-		FString::Printf(TEXT("RADIO COMMS // %s"), *GS->GetActiveCommsSpeaker()),
-		FLinearColor(0.45f, 0.90f, 1.0f, Alpha),
-		CardX + 14.0f,
+	DrawLigneBox(
+		CardX,
+		CardY,
+		CardW,
+		CardH,
+		FLinearColor(0.06f, 0.095f, 0.12f, 0.94f * Alpha),
+		FLinearColor(0.30f, 0.84f, 0.80f, Alpha),
+		6.0f,
+		true);
+	DrawLigneText(
+		FString::Printf(TEXT("무선 통신 // %s"), *GS->GetActiveCommsSpeaker()),
+		FLinearColor(0.42f, 0.90f, 0.86f, Alpha),
+		CardX + 18.0f,
 		CardY + 8.0f,
-		nullptr,
-		0.95f);
+		10,
+		true);
 	DrawWrappedCanvasText(
 		GS->GetActiveCommsLine(),
-		FLinearColor(0.92f, 0.96f, 1.0f, Alpha),
-		CardX + 14.0f,
-		CardY + 28.0f,
-		CardW - 28.0f,
-		18.0f,
-		0.95f);
+		FLinearColor(0.93f, 0.96f, 0.98f, Alpha),
+		CardX + 18.0f,
+		CardY + 30.0f,
+		CardW - 34.0f,
+		19.0f,
+		10,
+		false);
 }
 
 void AProtoHUD::DrawMorgueCaseNotebookOverlay()
 {
 	UWorld* World = GetWorld();
-	const AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController());
+	AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController());
 	const AProtoGameStateBase* GS = World ? World->GetGameState<AProtoGameStateBase>() : nullptr;
 	if (!Canvas || !World || !PC || !GS || !PC->IsCaseNotebookOpen() || !GS->IsMorgueMissionActive())
 	{
+		if (PC)
+		{
+			PC->SetHoveredNotebookChoiceIndex(INDEX_NONE);
+		}
 		return;
 	}
 
-	const float PanelW = FMath::Min(820.0f, Canvas->SizeX - 80.0f);
-	const float PanelH = FMath::Min(440.0f, Canvas->SizeY - 140.0f);
+	float MouseX = -1000.0f;
+	float MouseY = -1000.0f;
+	const bool bHasMouse = PC->GetMousePosition(MouseX, MouseY);
+	int32 HoveredChoice1Based = INDEX_NONE;
+
+	const float PanelW = FMath::Min(880.0f, Canvas->SizeX - 64.0f);
+	const float PanelH = FMath::Min(490.0f, Canvas->SizeY - 120.0f);
 	const float PanelX = (Canvas->SizeX - PanelW) * 0.5f;
-	const float PanelY = (Canvas->SizeY - PanelH) * 0.5f - 10.0f;
+	const float PanelY = (Canvas->SizeY - PanelH) * 0.5f - 8.0f;
 
-	DrawRect(FLinearColor(0.02f, 0.04f, 0.07f, 0.95f), PanelX, PanelY, PanelW, PanelH);
-	DrawLine(PanelX, PanelY, PanelX + PanelW, PanelY, FLinearColor(0.88f, 0.66f, 0.30f, 1.0f), 2.5f);
+	DrawLigneBox(PanelX, PanelY, PanelW, PanelH, FLinearColor(0.06f, 0.088f, 0.114f, 0.97f), FLinearColor(0.88f, 0.66f, 0.18f, 1.0f), 7.0f, true);
 
-	DrawText(
-		FString::Printf(TEXT("CASE NOTEBOOK // MORGUE ROUTE (%d / %d CLUES)   [TAB] Close"), GS->GetCollectedClueCount(), GS->GetTotalRequiredClues()),
-		FLinearColor(0.98f, 0.82f, 0.42f, 1.0f),
-		PanelX + 18.0f,
+	DrawLigneText(
+		FString::Printf(TEXT("사건 수첩 // 모르그 항로 (%d / %d 단서 확보)   [TAB] 닫기"), GS->GetCollectedClueCount(), GS->GetTotalRequiredClues()),
+		FLinearColor(0.98f, 0.82f, 0.34f, 1.0f),
+		PanelX + 20.0f,
 		PanelY + 14.0f,
-		nullptr,
-		1.15f);
+		13,
+		true);
 
 	// 4-Species Witness Summary Strip
-	DrawRect(FLinearColor(0.05f, 0.09f, 0.14f, 0.92f), PanelX + 18.0f, PanelY + 46.0f, PanelW - 36.0f, 64.0f);
-	DrawText(TEXT("4-SPECIES WITNESS MATRIX (02:17 BELFORT CLAMP-07):"), FLinearColor(0.48f, 0.86f, 0.98f, 1.0f), PanelX + 28.0f, PanelY + 52.0f);
-	DrawText(TEXT("  [Human] Marcel: Imperial Common shout   |   [Belari] Tar-Sem: Dual-tone Belari warning"), FLinearColor(0.86f, 0.90f, 0.95f, 1.0f), PanelX + 28.0f, PanelY + 72.0f);
-	DrawText(TEXT("  [Orpin] Nul: Hull vibration 'DANGER'    |   [Machine-Monk] Seraph-9: Non-natural wave code"), FLinearColor(0.86f, 0.90f, 0.95f, 1.0f), PanelX + 28.0f, PanelY + 90.0f);
+	DrawLigneBox(PanelX + 20.0f, PanelY + 48.0f, PanelW - 40.0f, 68.0f, FLinearColor(0.09f, 0.125f, 0.155f, 0.95f), FLinearColor(0.36f, 0.84f, 0.84f, 1.0f), 4.0f, false);
+	DrawLigneText(TEXT("4종족 목격자 교차 진술 (새벽 02:17 벨포르 클램프-07):"), FLinearColor(0.45f, 0.88f, 0.90f, 1.0f), PanelX + 32.0f, PanelY + 54.0f, 10, true);
+	DrawLigneText(TEXT("  [인간] 마르셀: 제국 공용어 고함   |   [벨라리] 타르-셈: 이중 음색 벨라리어 경고"), FLinearColor(0.90f, 0.94f, 0.97f, 1.0f), PanelX + 32.0f, PanelY + 75.0f, 9, false);
+	DrawLigneText(TEXT("  [오르핀] 눌: 선체 진동 『위험』   |   [기계수도사] 세라프-9: 비자연 인공 파형 코드"), FLinearColor(0.90f, 0.94f, 0.97f, 1.0f), PanelX + 32.0f, PanelY + 95.0f, 9, false);
 
 	// Clue checklist (5 physical clues)
 	const TCHAR* ClueLabels[5] = {
-		TEXT("EV-01: Clamp-07 Mass Log (18,420 kg -> 18,336 kg, -84 kg delta)"),
-		TEXT("EV-02: Ceiling Mag-Boot Prints & Human Exoskeleton Coolant (Belari cannot wear)"),
-		TEXT("EV-03: Gravity Well & 45cm Recycling Hatch Seal Scratches + Artificial Muscle Fibers"),
-		TEXT("EV-04: Emergency Translator Log (02:17 Celeste Morgue 4-Species Simultaneous Broadcast)"),
-		TEXT("EV-05: Torn Paper Star Chart Memo ('Silent Route, 3rd Gravity Well, Do Not Tell Kyle')")
+		TEXT("EV-01: 클램프-07 질량 센서 로그 (18,420 kg → 18,336 kg, 연료 배출 없이 -84 kg)"),
+		TEXT("EV-02: 무중력 천장 자석 부츠 흔적 & 인간용 외골격 냉각수 (벨라리 착용 불가)"),
+		TEXT("EV-03: 45cm 재활용 해치 패킹 긁힘 & 구형 인양 외골격 인공 근섬유"),
+		TEXT("EV-04: 비상 번역기 로그 (02:17 셀레스트 모르그 4종족 동시 경고 송출)"),
+		TEXT("EV-05: 찢어진 성도 메모 (「침묵 항로, 제3 중력우물, 카일에게는 절대 비밀」)")
 	};
 
-	float CurY = PanelY + 122.0f;
+	float CurY = PanelY + 128.0f;
 	for (int32 i = 0; i < 5; ++i)
 	{
 		const bool bHas = GS->IsClueCollected(i);
 		const FString Line = bHas
-			? FString::Printf(TEXT("[VERIFIED] %s"), ClueLabels[i])
-			: FString::Printf(TEXT("[LOCKED  ] EV-0%d: Explore Belfort Clamp-07 & press [E] on yellow beacon"), i + 1);
-		DrawText(Line, bHas ? FLinearColor(0.45f, 0.95f, 0.72f, 1.0f) : FLinearColor(0.48f, 0.54f, 0.62f, 0.9f), PanelX + 24.0f, CurY);
-		CurY += 22.0f;
+			? FString::Printf(TEXT("[확보 완료] %s"), ClueLabels[i])
+			: FString::Printf(TEXT("[미확보  ] EV-0%d: 벨포르 클램프-07 현장 단말기를 [E]로 조사하세요"), i + 1);
+		DrawLigneText(Line, bHas ? FLinearColor(0.38f, 0.94f, 0.72f, 1.0f) : FLinearColor(0.54f, 0.60f, 0.66f, 0.92f), PanelX + 26.0f, CurY, 10, bHas);
+		CurY += 25.0f;
 	}
 
-	// Interactive 2-Stage Deduction Panel (unlocks when 5/5 clues are secured)
-	const float DedY = CurY + 12.0f;
-	DrawRect(FLinearColor(0.06f, 0.08f, 0.13f, 0.95f), PanelX + 18.0f, DedY, PanelW - 36.0f, PanelY + PanelH - DedY - 16.0f);
+	// Interactive 2-Stage Deduction Panel (Supports Mouse Hover+Click AND [1]/[2]/[3])
+	const float DedY = CurY + 10.0f;
+	const float DedH = PanelY + PanelH - DedY - 16.0f;
+	DrawLigneBox(PanelX + 20.0f, DedY, PanelW - 40.0f, DedH, FLinearColor(0.08f, 0.11f, 0.14f, 0.96f), FLinearColor(0.88f, 0.66f, 0.18f, 1.0f), 5.0f, false);
 
 	if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::DeductionConfrontation)
 	{
 		const int32 Step = GS->GetDeductionStep();
-		if (Step == 0)
+		const TCHAR* PromptHeader = (Step == 0)
+			? TEXT("추리 1/2: 왜 02시 17분에 네 종족이 각자 다른 언어를 들었는가? (클릭 또는 [1~3])")
+			: TEXT("추리 2/2 — 최종 지목: 밀실 셔틀의 진범을 지목하라! (클릭 또는 [1~3])");
+		const TCHAR* Opts[3] = {
+			(Step == 0) ? TEXT("[1] 벨라리 인부 타르-셈이 이중 성대로 다른 종족 목소리를 흉내 냈다") : TEXT("[1] 카일 렌: 인간용 외골격 + 45cm 재활용 해치 + -84kg 질량 로그 + 성도 메모"),
+			(Step == 0) ? TEXT("[2] 셀레스트가 비상 번역기를 가동해 4종족에게 동시에 경고를 송출했다") : TEXT("[2] 타르-셈: 황색 신문에 보도된 벨라리 인부의 긴 팔과 이중 발성"),
+			(Step == 0) ? TEXT("[3] 서로 다른 4종족 공범 4명이 동시에 나이트 스왈로우에 침입했다") : TEXT("[3] 카일 렌 (허세): 물리적 탈출 증거 없이 항로 동기만으로 지목한다")
+		};
+
+		DrawLigneText(
+			PromptHeader,
+			(Step == 0) ? FLinearColor(1.0f, 0.84f, 0.30f, 1.0f) : FLinearColor(1.0f, 0.42f, 0.34f, 1.0f),
+			PanelX + 34.0f,
+			DedY + 10.0f,
+			10,
+			true);
+
+		const float RowX = PanelX + 34.0f;
+		const float RowW = PanelW - 68.0f;
+		for (int32 k = 0; k < 3; ++k)
 		{
-			DrawText(TEXT("DEDUCTION 1/2: Why did 4 species hear 4 different languages at 02:17? (Press [1], [2], or [3])"), FLinearColor(1.0f, 0.84f, 0.30f, 1.0f), PanelX + 28.0f, DedY + 10.0f);
-			DrawText(TEXT("  [1] Belari worker Tar-Sem used dual-tone mimicry to confuse witnesses"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 34.0f);
-			DrawText(TEXT("  [2] Celeste's Emergency Translator broadcast her warning to all 4 species simultaneously"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 56.0f);
-			DrawText(TEXT("  [3] Four alien accomplices broke into Night Swallow together"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 78.0f);
-		}
-		else if (Step == 1)
-		{
-			DrawText(TEXT("DEDUCTION 2/2 — FINAL ACCUSATION: Expose the sealed-shuttle culprit! (Press [1], [2], or [3])"), FLinearColor(1.0f, 0.45f, 0.38f, 1.0f), PanelX + 28.0f, DedY + 10.0f);
-			DrawText(TEXT("  [1] KYLE REN: Human exoskeleton + 45cm recycling hatch + -84kg mass log + star chart memo"), FLinearColor(0.95f, 0.96f, 0.98f, 1.0f), PanelX + 28.0f, DedY + 34.0f);
-			DrawText(TEXT("  [2] TAR-SEM: Long Belari arms and dual-tone voice reported in the tabloid"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 56.0f);
-			DrawText(TEXT("  [3] KYLE REN (Bluff): Accuse on motive alone without presenting physical evidence"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 78.0f);
+			const float RY = DedY + 36.0f + k * 30.0f;
+			const bool bHover = bHasMouse && MouseX >= RowX && MouseX <= (RowX + RowW) && MouseY >= RY && MouseY <= (RY + 26.0f);
+			if (bHover)
+			{
+				HoveredChoice1Based = k + 1;
+			}
+			DrawLigneBox(
+				RowX,
+				RY,
+				RowW,
+				26.0f,
+				bHover ? FLinearColor(0.20f, 0.16f, 0.06f, 0.98f) : FLinearColor(0.06f, 0.09f, 0.12f, 0.92f),
+				bHover ? FLinearColor(1.0f, 0.86f, 0.28f, 1.0f) : FLinearColor(0.36f, 0.72f, 0.80f, 0.85f),
+				4.0f,
+				false);
+			DrawLigneText(
+				bHover ? (FString(TEXT("▶ ")) + Opts[k]) : FString(Opts[k]),
+				bHover ? FLinearColor(1.0f, 0.94f, 0.62f, 1.0f) : FLinearColor(0.92f, 0.95f, 0.98f, 1.0f),
+				RowX + 12.0f,
+				RY + 4.0f,
+				10,
+				bHover);
 		}
 
 		if (!GS->GetLastDeductionFeedback().IsEmpty())
@@ -1349,23 +1595,27 @@ void AProtoHUD::DrawMorgueCaseNotebookOverlay()
 			const FLinearColor FbCol = GS->WasLastDeductionError()
 				? FLinearColor(1.0f, 0.45f, 0.42f, 1.0f)
 				: FLinearColor(0.42f, 0.96f, 0.72f, 1.0f);
-			DrawText(GS->GetLastDeductionFeedback(), FbCol, PanelX + 28.0f, DedY + 112.0f);
+			DrawLigneText(GS->GetLastDeductionFeedback(), FbCol, PanelX + 34.0f, DedY + 130.0f, 9, true);
 		}
 	}
 	else if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::InvestigateClamp07)
 	{
-		DrawText(
-			FString::Printf(TEXT("DEDUCTION LOCKED: Collect all %d physical clues around Clamp-07 first (%d remaining)."),
+		DrawLigneText(
+			FString::Printf(TEXT("추리 잠금: 클램프-07의 물리 단서 %d종을 모두 확보하세요 (%d개 남음). 현장 NPC와 대화해 단서를 활용할 수 있습니다."),
 				GS->GetTotalRequiredClues(),
 				FMath::Max(0, GS->GetTotalRequiredClues() - GS->GetCollectedClueCount())),
-			FLinearColor(0.76f, 0.84f, 0.92f, 0.95f),
-			PanelX + 28.0f,
-			DedY + 18.0f);
+			FLinearColor(0.78f, 0.86f, 0.92f, 0.96f),
+			PanelX + 34.0f,
+			DedY + 22.0f,
+			10,
+			false);
 	}
 	else
 	{
-		DrawText(TEXT("DEDUCTION COMPLETE — Kyle Ren unmasked! Engage Heavy Exoskeleton Frame in Belfort Dock-07."), FLinearColor(0.45f, 0.95f, 0.72f, 1.0f), PanelX + 28.0f, DedY + 18.0f);
+		DrawLigneText(TEXT("추리 완료 — 카일 렌의 알리바이가 붕괴했습니다! 벨포르 도크-07에서 메카 워든을 제압하세요."), FLinearColor(0.40f, 0.95f, 0.72f, 1.0f), PanelX + 34.0f, DedY + 22.0f, 10, true);
 	}
+
+	PC->SetHoveredNotebookChoiceIndex(HoveredChoice1Based);
 }
 
 void AProtoHUD::DrawDeathRecapOverlay()

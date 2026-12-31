@@ -19,6 +19,7 @@ public class ProtoCombat : ModuleRules
 			"GameplayTasks",
 			"EnhancedInput",
 			"InputCore",
+			"Json",
 			"Niagara",
 			"LevelSequence",
 			"MovieScene",

@@ -1,0 +1,586 @@
+{
+  "scenario_id": "MORGUE_DOCK07_ALPHA00",
+  "locale": "ko-KR",
+  "npcs": [
+    {
+      "npc_id": "VAUBAN",
+      "display_name": "에밀 보방",
+      "role_tag": "벨포르 기록국 수사 파트너",
+      "interviewed_flag": "Flag.Interviewed.Vauban",
+      "ambient_bark": "「클램프-07은 완전히 봉쇄됐어. 덱을 훑기 전에 나이트 스왈로우 사건 파일부터 맞추자.」",
+      "post_interview_bark": "「노란색 현장 증거 단말기 5곳과 네 종족 목격자 전원에게 말을 걸어봐.」",
+      "confront_bark": "「다섯 조각이 다 모였어. 카일 렌 앞에 서서 [E]로 그의 알리바이를 무너뜨려.」",
+      "epilogue_bark": "「모든 게 끝났어. 내게 말을 걸어 클램프-07 사건 기록을 봉인하자.」",
+      "nodes": [
+        {
+          "node_id": "VAUBAN_INTRO_1",
+          "speaker_name": "에밀 보방",
+          "speaker_role": "수사 파트너 // 벨포르 항구 기록국",
+          "mood": "집중",
+          "portrait_code": "VAUBAN",
+          "stage_direction": "*나트륨 격납고 조명 아래, 보방이 봉인된 나이트 스왈로우 선체를 바라보며 데이터패드를 덮는다.*",
+          "line_text": "새벽 02시 17분, 벨포르 도크 클램프-07. 이중 잠금된 셔틀 안에서 셀레스트와 이네스 모르그가 숨진 채 발견됐어. 기묘한 건 네 종족 목격자 전원이 서로 다른 언어를 들었다고 증언한다는 점이야. 이 현장, 어떤 방침으로 풀어가겠어?",
+          "camera_zoom_arm_cm": 860,
+          "camera_pitch_deg": -24,
+          "grant_flag_on_enter": "Flag.Interviewed.Vauban",
+          "choices": [
+            {
+              "tag": "[논리]",
+              "text": "질량 로그와 물증부터 확보한다. 공포에 질린 목격자의 기억은 쉽게 왜곡돼.",
+              "next_node_id": "VAUBAN_STANCE_LOGIC",
+              "required_clue_index": -1,
+              "grant_story_flag": "Flag.Stance.Logic"
+            },
+            {
+              "tag": "[공감]",
+              "text": "벨라리 인부와 외계 기술자들 이야기부터 듣자. 누군가 편견을 방패로 쓰고 있어.",
+              "next_node_id": "VAUBAN_STANCE_EMPATHY",
+              "required_clue_index": -1,
+              "grant_story_flag": "Flag.Stance.Empathy"
+            },
+            {
+              "tag": "[브리핑]",
+              "text": "현장에 남은 네 종족 목격자와 정비 파일럿 카일 렌의 신원부터 정리해 줘.",
+              "next_node_id": "VAUBAN_BRIEFING",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "VAUBAN_STANCE_LOGIC",
+          "speaker_name": "에밀 보방",
+          "speaker_role": "수사 파트너 // 벨포르 항구 기록국",
+          "mood": "수긍",
+          "portrait_code": "VAUBAN",
+          "stage_direction": "*보방이 장갑 낀 손등으로 강철 도킹 클램프 볼트를 톡톡 두드린다.*",
+          "line_text": "냉정한 판단이군. 사람은 자기 정박권을 지키려고 거짓말을 하지만, 질량 센서와 유압 실링은 거짓말을 못 해. 격납고의 현장 단서 5곳을 [E]로 조사한 뒤, 물증을 들이밀어 목격자들의 모순을 깨뜨리자.",
+          "camera_zoom_arm_cm": 820,
+          "camera_pitch_deg": -22
+        },
+        {
+          "node_id": "VAUBAN_STANCE_EMPATHY",
+          "speaker_name": "에밀 보방",
+          "speaker_role": "수사 파트너 // 벨포르 항구 기록국",
+          "mood": "사색",
+          "portrait_code": "VAUBAN",
+          "stage_direction": "*보방이 북쪽 격벽 아래서 어깨를 움츠린 벨라리 인부 쪽으로 시선을 던진다.*",
+          "line_text": "좋은 시각이야. 황색 언론은 벌써 타르-셈의 이중 발성 구조를 물고 늘어지고 있어. 네 종족 목격자의 말을 끝까지 듣고, 현장에서 확보한 물증으로 억울한 누명부터 벗겨 주자고.",
+          "camera_zoom_arm_cm": 820,
+          "camera_pitch_deg": -22
+        },
+        {
+          "node_id": "VAUBAN_BRIEFING",
+          "speaker_name": "에밀 보방",
+          "speaker_role": "수사 파트너 // 벨포르 항구 기록국",
+          "mood": "분석",
+          "portrait_code": "VAUBAN",
+          "stage_direction": "*보방의 손목 단말기에 네 종족 목격자 명단과 붉은 워든 기체 제원이 뜬다.*",
+          "line_text": "현장 목격자는 네 명이야. 인간 감독관 마르셀, 벨라리 화물 인부 타르-셈, 오르핀 선체 기술자 눌, 그리고 기계수도사 감사관 세라프-9. 그리고 저 안쪽 붉은 중장갑 외골격 앞에 서 있는 인양 파일럿 카일 렌… 저 남자를 눈여겨봐.",
+          "camera_zoom_arm_cm": 880,
+          "camera_pitch_deg": -24
+        },
+        {
+          "node_id": "VAUBAN_READY_CONFRONT",
+          "speaker_name": "에밀 보방",
+          "speaker_role": "수사 파트너 // 벨포르 항구 기록국",
+          "mood": "긴장",
+          "portrait_code": "VAUBAN",
+          "stage_direction": "*격납고 안쪽 메카 워든의 원자로가 낮게 울리자 보방이 목소리를 낮춘다.*",
+          "line_text": "-84kg 질량 로그부터 45cm 재활용 해치까지, 다섯 가지 물증이 모두 모였어. 이제 카일 렌에게 직접 다가가 [E]로 대질 심문을 시작해. 놈이 저 중장갑 외골격에 올라탈 각오도 해 두고.",
+          "camera_zoom_arm_cm": 810,
+          "camera_pitch_deg": -22
+        },
+        {
+          "node_id": "VAUBAN_EPILOGUE_1",
+          "speaker_name": "에밀 보방",
+          "speaker_role": "수사 파트너 // 벨포르 항구 기록국",
+          "mood": "고요",
+          "portrait_code": "VAUBAN",
+          "stage_direction": "*무력화된 메카 워든에서 얇은 냉각수 연기가 피어오르고, 단말기 위 셀레스트의 마지막 자장가 파형이 고요히 멈춘다.*",
+          "line_text": "카일 렌을 제압했다. 타르-셈의 체포 영장도 즉시 취소됐고, 항로 좌표 수정체도 온전해. 벨포르 기록국 최종 보고서에 마지막 한 줄만 남기면 사건은 종결돼. 어떻게 기록하겠어?",
+          "camera_zoom_arm_cm": 790,
+          "camera_pitch_deg": -20,
+          "grant_flag_on_enter": "Flag.Epilogue.Played",
+          "choices": [
+            {
+              "tag": "[기록 보존]",
+              "text": "「문을 열지 마세요. 먼저 침묵이 지나가게 두세요.」 — 셀레스트의 경고를 원문 그대로 남긴다.",
+              "next_node_id": "VAUBAN_EPILOGUE_2",
+              "required_clue_index": -1,
+              "grant_story_flag": "Flag.Ending.PreserveWarning"
+            },
+            {
+              "tag": "[정의 구현]",
+              "text": "물증 분석과 함께 벨포르 항만의 반(反)벨라리 마녀사냥 책임까지 보고서에 못 박는다.",
+              "next_node_id": "VAUBAN_EPILOGUE_2",
+              "required_clue_index": -1,
+              "grant_story_flag": "Flag.Ending.ClearBelari"
+            }
+          ]
+        },
+        {
+          "node_id": "VAUBAN_EPILOGUE_2",
+          "speaker_name": "에밀 보방",
+          "speaker_role": "수사 파트너 // 벨포르 항구 기록국",
+          "mood": "경의",
+          "portrait_code": "VAUBAN",
+          "stage_direction": "*보방이 호박색 데이터 카트리지를 봉인해 코트 주머니에 넣는다. 클램프-07 격납고에 비로소 고요가 내려앉는다.*",
+          "line_text": "암호화 저장 완료. 외곽 항로의 가장 차가운 도크에서도, 진실은 단 1킬로그램의 오차 없이 제 무게를 지켜냈군. 오늘 밤 수고했어, 파트너.",
+          "camera_zoom_arm_cm": 920,
+          "camera_pitch_deg": -25
+        }
+      ]
+    },
+    {
+      "npc_id": "MARCEL",
+      "display_name": "마르셀",
+      "role_tag": "인간 도크 감독관",
+      "interviewed_flag": "Flag.Interviewed.Marcel",
+      "ambient_bark": "「02시 17분에 제국 공용어 고함을 똑똑히 들었소! 저 벨라리 인부부터 잡아넣으시오!」",
+      "post_interview_bark": "「어쨌든 정박 지연 위약금 물기 전에 클램프-07 봉쇄나 빨리 풀어 주시오.」",
+      "nodes": [
+        {
+          "node_id": "MARCEL_1",
+          "speaker_name": "마르셀",
+          "speaker_role": "목격자 1/4 // 인간 도크 감독관",
+          "mood": "격앙",
+          "portrait_code": "MARCEL",
+          "stage_direction": "*마르셀이 기름때 묻은 클립보드를 닦으며 잠긴 셔틀 에어록 쪽을 거칠게 가리킨다.*",
+          "line_text": "정각 02시 17분! 선내 인터컴으로 또렷한 제국 공용어가 터져 나왔소. 「물러서! 해치를 열지 마!」 벨라리 놈들이 발성을 흉내 낼 줄 안다는 건 항구 바닥이 다 아는 사실이오. 타르-셈을 구속하고 작업을 재개시켜 주시오!",
+          "camera_zoom_arm_cm": 850,
+          "camera_pitch_deg": -23,
+          "grant_flag_on_enter": "Flag.Interviewed.Marcel",
+          "choices": [
+            {
+              "tag": "[추궁]",
+              "text": "02시 17분 이후 메인 에어록 근처를 지나간 인물이 있었습니까?",
+              "next_node_id": "MARCEL_PRESS",
+              "required_clue_index": -1
+            },
+            {
+              "tag": "[증거: EV-04]",
+              "text": "비상 번역기 송출 로그 제시 — 셀레스트가 4종족에게 동시에 경고를 보냈습니다!",
+              "next_node_id": "MARCEL_REBUTTAL",
+              "required_clue_index": 3,
+              "grant_story_flag": "Flag.Rebutted.Marcel",
+              "critical": true
+            },
+            {
+              "tag": "[물러남]",
+              "text": "위치를 지키십시오. 로그를 확보한 뒤 다시 묻겠습니다.",
+              "next_node_id": "",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "MARCEL_PRESS",
+          "speaker_name": "마르셀",
+          "speaker_role": "목격자 1/4 // 인간 도크 감독관",
+          "mood": "방어적",
+          "portrait_code": "MARCEL",
+          "stage_direction": "*마르셀이 미간을 찌푸리며 입출항 장부 두 장을 뒤로 넘긴다.*",
+          "line_text": "메인 에어록 자기 봉인은 단 한 번도 풀리지 않았소! 다만… 02시 30분쯤 인양 기사 카일 렌이 폐기물 덕트 쪽에서 장비를 옮기는 건 봤지. 자기 배 블랙 걸 호를 03시 05분에 출항시킨다더군.",
+          "camera_zoom_arm_cm": 840,
+          "camera_pitch_deg": -23,
+          "grant_flag_on_enter": "Flag.Tip.KyleAtDuct"
+        },
+        {
+          "node_id": "MARCEL_REBUTTAL",
+          "speaker_name": "마르셀",
+          "speaker_role": "목격자 1/4 // 인간 도크 감독관",
+          "mood": "동요",
+          "portrait_code": "MARCEL",
+          "stage_direction": "*02시 17분 비상 번역기 출력지를 받아 든 마르셀의 얼굴에서 핏기가 싹 가신다.*",
+          "line_text": "잠깐… 셀레스트 모르그가 4종족 동시 번역 비상 중계를 켰단 말이오? 그럼 타르-셈이 흉내 낸 게 아니라, 피해자가 도크 전체에 경고를 보낸 거였잖소! 젠장… 내 편견 때문에 진짜 범인을 놓칠 뻔했군.",
+          "camera_zoom_arm_cm": 780,
+          "camera_pitch_deg": -20
+        }
+      ]
+    },
+    {
+      "npc_id": "TARSEM",
+      "display_name": "타르-셈",
+      "role_tag": "벨라리 화물 인부",
+      "interviewed_flag": "Flag.Interviewed.TarSem",
+      "ambient_bark": "「쌍둥이 조수에 맹세코, 난 벨라리 경고음만 들었을 뿐 셔틀 안에 들어간 적이 없소!」",
+      "post_interview_bark": "「황색 신문이 아니라 진짜 증거를 봐 주셔서… 정말 고맙습니다.」",
+      "nodes": [
+        {
+          "node_id": "TARSEM_1",
+          "speaker_name": "타르-셈",
+          "speaker_role": "목격자 2/4 // 벨라리 화물 하역 인부",
+          "mood": "불안",
+          "portrait_code": "TARSEM",
+          "stage_direction": "*장신의 벨라리 인부가 이중 관절 팔뚝을 가슴 앞으로 모은 채 격납고 조명 아래서 떨고 있다.*",
+          "line_text": "조사관님, 제발… 마르셀 감독관이 벌써 항구 보안대에 저를 신고했습니다. 02시 17분에 셔틀 스피커에서 선명한 이중 음색 벨라리어가 울렸어요. 「위험하다, 통로를 봉쇄하라.」 제가 잠긴 선체 안에서 제 자신에게 경고할 리가 없잖아요!",
+          "camera_zoom_arm_cm": 850,
+          "camera_pitch_deg": -23,
+          "grant_flag_on_enter": "Flag.Interviewed.TarSem",
+          "choices": [
+            {
+              "tag": "[공감]",
+              "text": "진정해요, 타르-셈. 02시 26분쯤 천장 리깅 쪽에서 이상한 기척을 느꼈습니까?",
+              "next_node_id": "TARSEM_EMPATHY",
+              "required_clue_index": -1,
+              "grant_story_flag": "Flag.Empathy.TarSem"
+            },
+            {
+              "tag": "[증거: EV-02]",
+              "text": "천장 자석 부츠 흔적 & 인간용 외골격 냉각수 제시 — 벨라리 관절로는 착용 자체가 불가능합니다.",
+              "next_node_id": "TARSEM_CLEARED",
+              "required_clue_index": 1,
+              "grant_story_flag": "Flag.Cleared.TarSem",
+              "critical": true
+            },
+            {
+              "tag": "[물러남]",
+              "text": "우선 안전선 안에 머물러 계십시오.",
+              "next_node_id": "",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "TARSEM_EMPATHY",
+          "speaker_name": "타르-셈",
+          "speaker_role": "목격자 2/4 // 벨라리 화물 하역 인부",
+          "mood": "안도",
+          "portrait_code": "TARSEM",
+          "stage_direction": "*타르-셈이 겨우 숨을 고르며 머리 위 무중력 점검 통로를 긴 손가락으로 가리킨다.*",
+          "line_text": "02시 26분 정각에 도킹 클램프가 한 번 크게 울렸습니다… 무거운 쇳덩이가 선체에서 내려선 것처럼요. 그리고 45cm 재활용 덕트 쪽에서 달콤한 금속 냄새가 났습니다. 오래된 인간용 인양 외골격 냉각수 냄새였어요.",
+          "camera_zoom_arm_cm": 830,
+          "camera_pitch_deg": -22
+        },
+        {
+          "node_id": "TARSEM_CLEARED",
+          "speaker_name": "타르-셈",
+          "speaker_role": "목격자 2/4 // 벨라리 화물 하역 인부",
+          "mood": "감사",
+          "portrait_code": "TARSEM",
+          "stage_direction": "*인간형 외골격 자석 부츠 감식 기록을 본 타르-셈이 떨리던 두 손을 천천히 내린다.*",
+          "line_text": "단일 축 서보 관절이라니… 벨라리 팔은 그 프레임에 들어가자마자 부러집니다! 제 누명을 벗겨 주셨군요. 귀띔해 드리죠—정박대 쪽 찢어진 종이 메모를 찾으세요. 입항 두 시간 전, 카일 렌이 셀레스트와 격하게 다투는 걸 봤습니다.",
+          "camera_zoom_arm_cm": 780,
+          "camera_pitch_deg": -20
+        }
+      ]
+    },
+    {
+      "npc_id": "NUL",
+      "display_name": "눌",
+      "role_tag": "오르핀 선체 기술자",
+      "interviewed_flag": "Flag.Interviewed.Nul",
+      "ambient_bark": "「02시 17분, 선체 강판 자체가 『위험』이라 노래했지… 그리고 45cm 덕트를 긁는 소리.」",
+      "post_interview_bark": "「에어록이 잠겨 있어도 강철은 모든 발자국을 기억한다.」",
+      "nodes": [
+        {
+          "node_id": "NUL_1",
+          "speaker_name": "눌",
+          "speaker_role": "목격자 3/4 // 오르핀 음향 선체 기술자",
+          "mood": "침착",
+          "portrait_code": "NUL",
+          "stage_direction": "*눌이 공명 센서 장갑을 격납고 강판에 밀착시킨 채 저주파 진동에 귀를 기울인다.*",
+          "line_text": "공기 파동에만 매달리는군. 02시 17분, 나이트 스왈로우의 외판 자체가 순수한 오르핀 진동 부호로 울렸다. 『위험 — 개방 금지.』 그리고 9분 뒤, 무중력 상태의 상부 리브를 무거운 기계 관절이 긁고 지나갔다.",
+          "camera_zoom_arm_cm": 860,
+          "camera_pitch_deg": -24,
+          "grant_flag_on_enter": "Flag.Interviewed.Nul",
+          "choices": [
+            {
+              "tag": "[논리]",
+              "text": "잠긴 선실에서 작업용 외골격을 입은 채 소형 정비 해치로 탈출할 수 있습니까?",
+              "next_node_id": "NUL_HATCH",
+              "required_clue_index": -1
+            },
+            {
+              "tag": "[증거: EV-03]",
+              "text": "45cm 재활용 해치 긁힘 자국 & 인공 근섬유 조각 제시.",
+              "next_node_id": "NUL_CONFIRMS",
+              "required_clue_index": 2,
+              "grant_story_flag": "Flag.Confirmed.HatchEscape",
+              "critical": true
+            },
+            {
+              "tag": "[물러남]",
+              "text": "선체 공명 기록을 계속 모니터링해 주십시오.",
+              "next_node_id": "",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "NUL_HATCH",
+          "speaker_name": "눌",
+          "speaker_role": "목격자 3/4 // 오르핀 음향 선체 기술자",
+          "mood": "통찰",
+          "portrait_code": "NUL",
+          "stage_direction": "*머리 위 환기 루버가 덜컹거리며 눌의 청록색 바이저가 은은히 빛난다.*",
+          "line_text": "중력 아래서는 일반 승객이 45cm 폐기물 슈트를 빠져나갈 수 없다. 하지만 무중력에 익숙한 인양 기술자가 접이식 외골격을 접고 미끄러진다면? 충분히 문짝처럼 통과하지. 재활용 해치 패킹을 확인해 보라.",
+          "camera_zoom_arm_cm": 840,
+          "camera_pitch_deg": -23
+        },
+        {
+          "node_id": "NUL_CONFIRMS",
+          "speaker_name": "눌",
+          "speaker_role": "목격자 3/4 // 오르핀 음향 선체 기술자",
+          "mood": "엄숙",
+          "portrait_code": "NUL",
+          "stage_direction": "*눌이 음향 캘리퍼스로 뜯겨 나온 폴리머 근섬유 가닥을 들어 올린다.*",
+          "line_text": "구형 타입-IV 인양 외골격의 인공 근섬유다… 저쪽 정박대에 세워진 카일 렌의 기체와 규격이 100% 일치해. 밀실 트릭 따위는 기적이 아니었다. 기술자가 배의 내장을 뒷문으로 썼을 뿐이다.",
+          "camera_zoom_arm_cm": 790,
+          "camera_pitch_deg": -21
+        }
+      ]
+    },
+    {
+      "npc_id": "SERAPH9",
+      "display_name": "세라프-9",
+      "role_tag": "기계수도사 감사관",
+      "interviewed_flag": "Flag.Interviewed.Seraph9",
+      "ambient_bark": "「02시 17분 파형 코드는 비자연 인공 출력. 질량 편차 연산 중: -84.0 kg.」",
+      "post_interview_bark": "「4종족 공범 확률 0.000%. 파일럿 카일 렌의 체중 로그와 대조할 것.」",
+      "nodes": [
+        {
+          "node_id": "SERAPH_1",
+          "speaker_name": "세라프-9",
+          "speaker_role": "목격자 4/4 // 기계수도사 감사관",
+          "mood": "냉철",
+          "portrait_code": "SERAPH",
+          "stage_direction": "*금빛 두건 아래 세 개의 광학 렌즈가 정밀한 기계음을 내며 초점을 맞춘다.*",
+          "line_text": "02시 17분 04초, 본 기체의 수신부에 비자연 기계수도사 파형 경고 코드가 입력되었다. 생물학적 성대는 해당 반송파 대역을 생성할 수 없다. 결론: 자동 다언어 비상 번역 중계기가 작동했다.",
+          "camera_zoom_arm_cm": 860,
+          "camera_pitch_deg": -24,
+          "grant_flag_on_enter": "Flag.Interviewed.Seraph9",
+          "choices": [
+            {
+              "tag": "[증거: EV-01]",
+              "text": "클램프-07 질량 센서 로그 교차 검증 (02:26 연료 배출 없이 -84 kg 감소).",
+              "next_node_id": "SERAPH_MASS",
+              "required_clue_index": 0,
+              "grant_story_flag": "Flag.Verified.Mass84",
+              "critical": true
+            },
+            {
+              "tag": "[논리]",
+              "text": "02시 17분 경고 이후 02시 26분까지 9분 동안 범인은 선실에서 무엇을 했습니까?",
+              "next_node_id": "SERAPH_TIMELINE",
+              "required_clue_index": -1
+            },
+            {
+              "tag": "[물러남]",
+              "text": "해당 파형 코드 서명을 아카이브에 보관해 주십시오.",
+              "next_node_id": "",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "SERAPH_MASS",
+          "speaker_name": "세라프-9",
+          "speaker_role": "목격자 4/4 // 기계수도사 감사관",
+          "mood": "확정",
+          "portrait_code": "SERAPH",
+          "stage_direction": "*세라프-9의 손목 프로젝터가 선명한 호박색 수치 막대를 투사한다: 18,420 kg → 18,336 kg.*",
+          "line_text": "질량 편차 검증 완료: 02시 26분 정각, 연료·냉각수 배출 0 상태에서 정확히 -84.0 kg 하락. 경량 인양 슈트 12 kg을 제하면 탑승자 체중은 72 kg — 파일럿 카일 렌의 의료 기록과 오차 0.3% 이내로 일치한다.",
+          "camera_zoom_arm_cm": 790,
+          "camera_pitch_deg": -21
+        },
+        {
+          "node_id": "SERAPH_TIMELINE",
+          "speaker_name": "세라프-9",
+          "speaker_role": "목격자 4/4 // 기계수도사 감사관",
+          "mood": "연산",
+          "portrait_code": "SERAPH",
+          "stage_direction": "*세라프-9가 도금된 시간 다이얼을 9분 단위로 회전시킨다.*",
+          "line_text": "9분은 숨겨진 항로 좌표 수정체를 수색한 뒤, 메인 에어록 경보를 건드리지 않고 45cm 수동 폐기물 해치의 볼트를 개폐·복구하기에 정확히 필요한 소요 시간이다.",
+          "camera_zoom_arm_cm": 840,
+          "camera_pitch_deg": -23
+        }
+      ]
+    },
+    {
+      "npc_id": "KYLE",
+      "display_name": "카일 렌",
+      "role_tag": "인양 파일럿 // 유력 용의자",
+      "interviewed_flag": "Flag.Interviewed.Kyle",
+      "ambient_bark": "「내 블랙 걸 호는 03시 05분 출항 허가를 받았어. 연료 창 낭비하지 마, 조사관.」",
+      "post_interview_bark": "「증거도 없으면서 떠보지 마. 잠긴 셔틀 안에서 유령이나 쫓으라고.」",
+      "confront_bark": "「벌써 돌아왔나, 조사관? 이 덱 위에서 함부로 손가락질하면 감당 못 할 텐데.」",
+      "nodes": [
+        {
+          "node_id": "KYLE_ALIBI_1",
+          "speaker_name": "카일 렌",
+          "speaker_role": "인양 기술자 // 블랙 걸 호 파일럿",
+          "mood": "여유",
+          "portrait_code": "KYLE",
+          "stage_direction": "*카일이 450cm 붉은 메카 워든 기체 옆에 비스듬히 기대어 렌치를 손바닥에 튕기고 있다.*",
+          "line_text": "셀레스트와 이네스 일은 안타깝더군. 모르그 항로에서 실력 있는 항해사를 잃었으니. 알리바이 확인이라면 난 03시 05분 이륙 준비 중이었어. 이중 잠금된 셔틀에 누가 들어갔다 나온단 말인가?",
+          "camera_zoom_arm_cm": 830,
+          "camera_pitch_deg": -22,
+          "grant_flag_on_enter": "Flag.Interviewed.Kyle",
+          "choices": [
+            {
+              "tag": "[추궁]",
+              "text": "02시 30분쯤 폐기물 덕트 근처에서 장비를 옮기는 모습이 목격됐습니다.",
+              "next_node_id": "KYLE_ALIBI_PRESS",
+              "required_clue_index": -1
+            },
+            {
+              "tag": "[증거: EV-05]",
+              "text": "찢어진 성도 메모 제시 — 「침묵 항로, 제3 중력우물, 카일에게는 절대 비밀.」",
+              "next_node_id": "KYLE_MEMO_DEFLECT",
+              "required_clue_index": 4,
+              "grant_story_flag": "Flag.Pressed.KyleMemo",
+              "critical": true
+            },
+            {
+              "tag": "[물러남]",
+              "text": "클램프-07을 벗어나지 마십시오. 현장 수색이 아직 끝나지 않았습니다.",
+              "next_node_id": "",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "KYLE_ALIBI_PRESS",
+          "speaker_name": "카일 렌",
+          "speaker_role": "인양 기술자 // 블랙 걸 호 파일럿",
+          "mood": "비웃음",
+          "portrait_code": "KYLE",
+          "stage_direction": "*카일이 낮게 코웃음 치며 붉은 메카 워든의 장갑판을 툭 두드린다.*",
+          "line_text": "폐액추에이터랑 냉각수 통이지. 항구 바닥 소문 말고 진짜 물증을 가져오든가, 아니면 내 이륙 레일에서 비켜.",
+          "camera_zoom_arm_cm": 810,
+          "camera_pitch_deg": -22
+        },
+        {
+          "node_id": "KYLE_MEMO_DEFLECT",
+          "speaker_name": "카일 렌",
+          "speaker_role": "인양 기술자 // 블랙 걸 호 파일럿",
+          "mood": "경계",
+          "portrait_code": "KYLE",
+          "stage_direction": "*반 초쯤 카일의 손가락이 렌치를 꽉 쥐었다가 이내 차가운 미소로 감춘다.*",
+          "line_text": "셀레스트가 그 잘난 침묵 항로 좌표 때문에 예민했던 모양이군. 그게 어쨌다는 거야? 심증은 증거가 아니야. 잠긴 선실에서 어떻게 빠져나왔는지 증명 못 하면 꺼져.",
+          "camera_zoom_arm_cm": 770,
+          "camera_pitch_deg": -20
+        },
+        {
+          "node_id": "KYLE_CONFRONT_1",
+          "speaker_name": "카일 렌",
+          "speaker_role": "핵심 용의자 // 최종 대질 심문",
+          "mood": "긴장",
+          "portrait_code": "KYLE",
+          "stage_direction": "*비상 적색 경광등이 바닥을 훑는 가운데, 당신이 메카 워든 콕핏 사다리 앞을 가로막는다.*",
+          "line_text": "그 눈빛은 뭐지, 조사관? 밀실을 풀었다고 착각하는 건가? 좋아—먼저 네 종족 목격자부터 설명해 봐. 02시 17분에 네 종족이 전부 다른 언어를 들었다는데, 그 모순부터 해명해 보라고!",
+          "camera_zoom_arm_cm": 750,
+          "camera_pitch_deg": -19,
+          "choices": [
+            {
+              "tag": "[증거: EV-04]",
+              "text": "셀레스트가 비상 번역기를 가동해 4종족에게 동시에 경고를 송출했다!",
+              "next_node_id": "KYLE_CONFRONT_2",
+              "required_clue_index": 3,
+              "grant_story_flag": "Flag.Exposed.Translator",
+              "critical": true
+            },
+            {
+              "tag": "[오추리]",
+              "text": "벨라리 인부 타르-셈이 4개 종족 목소리를 흉내 내 현장을 교란했다.",
+              "next_node_id": "KYLE_WRONG_1",
+              "required_clue_index": -1
+            },
+            {
+              "tag": "[보류]",
+              "text": "잠깐—[TAB] 사건 수첩을 다시 확인하겠다.",
+              "next_node_id": "",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "KYLE_WRONG_1",
+          "speaker_name": "카일 렌",
+          "speaker_role": "핵심 용의자 // 최종 대질 심문",
+          "mood": "조롱",
+          "portrait_code": "KYLE",
+          "stage_direction": "*카일이 고개를 저으며 콧방귀를 뀐다.*",
+          "line_text": "하! 벨라리 성대로 기계수도사 파형 코드를 낼 수 없다는 건 나도 알아. EV-04 번역기 로그나 제대로 읽고 다시 덤벼, 조사관.",
+          "camera_zoom_arm_cm": 790,
+          "camera_pitch_deg": -21,
+          "auto_next_node_id": "KYLE_CONFRONT_1"
+        },
+        {
+          "node_id": "KYLE_CONFRONT_2",
+          "speaker_name": "카일 렌",
+          "speaker_role": "핵심 용의자 // 궁지",
+          "mood": "동요",
+          "portrait_code": "KYLE",
+          "stage_direction": "*카일의 여유로운 미소가 사라진다. 그가 열린 메카 워든 콕핏 해치 쪽으로 반 걸음 물러선다.*",
+          "line_text": "…칫, 전원을 끊기 직전에 비상 번역기를 눌렀던 건가. 상관없어! 메인 에어록은 안에서 잠겨 있었어! 그 밀실에서 내가 어떻게 빠져나왔는지 증명해 봐!",
+          "camera_zoom_arm_cm": 710,
+          "camera_pitch_deg": -18,
+          "choices": [
+            {
+              "tag": "[최종 지목]",
+              "text": "EV-01(-84kg) + EV-02(인간 외골격) + EV-03(45cm 해치 근섬유) + EV-05(메모): 무중력 폐기물 해치로 탈출한 진범은 바로 너, 카일 렌이다!",
+              "next_node_id": "KYLE_CONFESSION",
+              "required_clue_index": 0,
+              "grant_story_flag": "Flag.Confronted.Kyle",
+              "critical": true
+            },
+            {
+              "tag": "[허세]",
+              "text": "침묵 항로 좌표를 노린 동기가 명백해! 물증 없이도 체포한다!",
+              "next_node_id": "KYLE_WRONG_2",
+              "required_clue_index": -1
+            }
+          ]
+        },
+        {
+          "node_id": "KYLE_WRONG_2",
+          "speaker_name": "카일 렌",
+          "speaker_role": "핵심 용의자 // 궁지",
+          "mood": "냉소",
+          "portrait_code": "KYLE",
+          "stage_direction": "*카일이 항구 보안 카메라를 턱짓으로 가리키며 비웃는다.*",
+          "line_text": "탈출 경로 물증 없는 심증 따위로 재판소에서 5분이나 버틸 것 같아? -84kg 질량 로그랑 해치 증거를 들이밀어 보라고!",
+          "camera_zoom_arm_cm": 750,
+          "camera_pitch_deg": -19,
+          "auto_next_node_id": "KYLE_CONFRONT_2"
+        },
+        {
+          "node_id": "KYLE_CONFESSION",
+          "speaker_name": "카일 렌",
+          "speaker_role": "진범 노출 // 메카 워든 기동",
+          "mood": "적대",
+          "portrait_code": "KYLE",
+          "stage_direction": "*유압 벤트가 증기를 뿜는다! 카일이 450cm 메카 워든 콕핏으로 도약하자 붉은 모노아이가 클램프-07을 꿰뚫듯 점화된다!*",
+          "line_text": "마이너스 84킬로그램… 그리고 45센티미터 재활용 해치까지. 내 동선을 1밀리미터 단위로 추적했군! 그렇다면 네 수사 수첩이 450센티미터 중장갑 외골격도 막아낼 수 있는지 시험해 보자—이륙 레일을 비워라!",
+          "camera_zoom_arm_cm": 680,
+          "camera_pitch_deg": -16,
+          "triggers_boss_on_exit": true,
+          "choices": [
+            {
+              "tag": "[보스전 돌입]",
+              "text": "빔 사벨 발도! 카일 렌의 클램프-07 탈출을 저지하라!",
+              "next_node_id": "",
+              "required_clue_index": -1,
+              "grant_story_flag": "Flag.BossFight.Started",
+              "triggers_boss": true,
+              "critical": true
+            }
+          ]
+        },
+        {
+          "node_id": "KYLE_COMBAT_TAUNT",
+          "speaker_name": "카일 렌 [무선]",
+          "speaker_role": "메카 워든 콕핏",
+          "mood": "적대",
+          "portrait_code": "KYLE",
+          "stage_direction": "*거대한 붉은 외골격의 외부 확성기에서 노이즈 섞인 음성이 터져 나온다.*",
+          "line_text": "대화 시간은 끝났다, 조사관! 침묵 항로 좌표를 아는 놈은 누구도 클램프-07에서 살려 보내지 않아!",
+          "camera_zoom_arm_cm": 900,
+          "camera_pitch_deg": -25
+        }
+      ]
+    }
+  ]
+}

@@ -80,6 +80,12 @@ public:
 	FString PostInterviewBarkText;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
+	FString ConfrontBarkText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
+	FString EpilogueBarkText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
 	TArray<FProtoDialogueNode> DialogueNodes;
 
 	/** Stylized 80s-90s SF OVA 3D composite parts (no skeletal asset required for greybox/OVA MVP). */

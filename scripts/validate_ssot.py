@@ -129,8 +129,11 @@ class Validator:
             elif "AttackId" in data:
                 schema_name = "boss_attack_spec.schema.json"
                 key_id = ("AttackId", data["AttackId"])
+            elif "scenario_id" in data:
+                schema_name = "story_dialogue.schema.json"
+                key_id = ("scenario_id", data["scenario_id"])
             else:
-                self.fail(f"{rel}: missing SkillId or AttackId discriminator")
+                self.fail(f"{rel}: missing SkillId, AttackId, or scenario_id discriminator")
                 continue
             if key_id in seen_ids:
                 self.fail(f"{rel}: duplicate {key_id[0]}='{key_id[1]}'")
