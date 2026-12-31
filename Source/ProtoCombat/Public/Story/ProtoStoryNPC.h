@@ -135,7 +135,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
 	TObjectPtr<UStaticMeshComponent> VisorEmblemMesh;
 
+	/** Optional Blender-sculpted hard-surface OVA mesh override (replaces primitive block parts when loaded). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> CustomOVAMesh;
+
 private:
+	bool bUsingCustomOVAMesh = false;
 	void ApplyArchetypeVisuals();
 	void PopulateDefaultDialogueGraph();
 

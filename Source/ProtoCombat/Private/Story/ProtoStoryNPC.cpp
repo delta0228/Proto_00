@@ -82,6 +82,10 @@ AProtoStoryNPC::AProtoStoryNPC()
 	VisorEmblemMesh = MakePart(TEXT("VisorEmblemMesh"), HeadPivot);
 	VisorEmblemMesh->SetCastShadow(false);
 
+	CustomOVAMesh = MakePart(TEXT("CustomOVAMesh"), Root);
+	CustomOVAMesh->SetVisibility(false);
+	CustomOVAMesh->SetHiddenInGame(true);
+
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -152,6 +156,15 @@ void AProtoStoryNPC::Tick(float DeltaTime)
 
 	AnimPhase += DeltaTime * (bIsCurrentlySpeaking ? 4.8f : 1.9f);
 	const float BreathZ = FMath::Sin(AnimPhase) * (bIsCurrentlySpeaking ? 2.4f : 1.5f);
+
+	if (bUsingCustomOVAMesh && CustomOVAMesh)
+	{
+		const float TalkPitch = (bIsInDialogueActing && bIsCurrentlySpeaking) ? (FMath::Sin(AnimPhase * 1.25f) * 2.2f) : 0.0f;
+		const float IdleSway = FMath::Sin(AnimPhase * 0.45f) * 1.4f;
+		CustomOVAMesh->SetRelativeLocation(FVector(0.0, 0.0, BreathZ * 0.35f));
+		CustomOVAMesh->SetRelativeRotation(FRotator(TalkPitch, IdleSway, 0.0f));
+		return;
+	}
 
 	// Compute live dialogue acting posture from Mood & Speaking state
 	float TargetUpperPitch = BaseUpperPitchDeg;
@@ -582,6 +595,49 @@ void AProtoStoryNPC::ApplyArchetypeVisuals()
 	}
 	if (ArmLeftMesh) ArmLeftMesh->SetRelativeRotation(BaseArmLeftRot);
 	if (ArmRightMesh) ArmRightMesh->SetRelativeRotation(BaseArmRightRot);
+
+	// Swap primitive blocks for Blender-sculpted hard-surface OVA mesh when available!
+	bUsingCustomOVAMesh = false;
+	if (CustomOVAMesh)
+	{
+		FString MeshAssetPath;
+		if (NpcId == FName(TEXT("VAUBAN")))
+		{
+			MeshAssetPath = TEXT("/Game/Meshes/Characters/SM_OVA_Vauban_Veteran.SM_OVA_Vauban_Veteran");
+		}
+		if (!MeshAssetPath.IsEmpty())
+		{
+			if (UStaticMesh* OVAMesh = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, *MeshAssetPath)))
+			{
+				CustomOVAMesh->SetStaticMesh(OVAMesh);
+				CustomOVAMesh->SetRelativeLocation(FVector::ZeroVector);
+				CustomOVAMesh->SetRelativeRotation(FRotator::ZeroRotator);
+				CustomOVAMesh->SetRelativeScale3D(FVector::OneVector);
+				CustomOVAMesh->SetVisibility(true);
+				CustomOVAMesh->SetHiddenInGame(false);
+				bUsingCustomOVAMesh = true;
+
+				UStaticMeshComponent* OldParts[] = {
+					LegLeftMesh, LegRightMesh, PelvisBeltMesh, TorsoMesh, CoatOrPackMesh,
+					ShoulderLeftMesh, ShoulderRightMesh, ArmLeftMesh, ArmRightMesh,
+					PropAccessoryMesh, HeadMesh, VisorEmblemMesh
+				};
+				for (UStaticMeshComponent* Part : OldParts)
+				{
+					if (Part)
+					{
+						Part->SetVisibility(false);
+						Part->SetHiddenInGame(true);
+					}
+				}
+			}
+		}
+		if (!bUsingCustomOVAMesh)
+		{
+			CustomOVAMesh->SetVisibility(false);
+			CustomOVAMesh->SetHiddenInGame(true);
+		}
+	}
 }
 
 FName AProtoStoryNPC::ResolveEntryNodeId(const AProtoGameStateBase* GameState) const
