@@ -87,7 +87,10 @@ void AProtoPlayerController::SetupInputComponent()
 		InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice2);
 		InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice3);
 		InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AProtoPlayerController::HandleDialogueChoice4);
-		InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AProtoPlayerController::AdvanceOrCompleteDialogue);
+		if (!DodgeSprintAction)
+		{
+			InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AProtoPlayerController::AdvanceOrCompleteDialogue);
+		}
 		if (!PrimaryAttackAction)
 		{
 			InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AProtoPlayerController::HandlePrimaryAttackStarted);
@@ -141,6 +144,31 @@ void AProtoPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
+
+	// Bulletproof WASD fallback along ADR Yaw=45 deg isometric axes when EnhancedInput MoveAction did not fire this frame
+	if (!bMoveInputReceivedThisFrame && !bCaseNotebookOpen)
+	{
+		float MoveY = 0.0f;
+		float MoveX = 0.0f;
+		if (IsInputKeyDown(EKeys::W)) MoveY += 1.0f;
+		if (IsInputKeyDown(EKeys::S)) MoveY -= 1.0f;
+		if (IsInputKeyDown(EKeys::D)) MoveX += 1.0f;
+		if (IsInputKeyDown(EKeys::A)) MoveX -= 1.0f;
+		if (!FMath::IsNearlyZero(MoveX) || !FMath::IsNearlyZero(MoveY))
+		{
+			if (APawn* ControlledPawn = GetPawn())
+			{
+				const FRotator CameraYawRot(0.0, ProtoADR::CameraYawDeg, 0.0);
+				const FVector ScreenUpDir = FRotationMatrix(CameraYawRot).GetUnitAxis(EAxis::X);
+				const FVector ScreenRightDir = FRotationMatrix(CameraYawRot).GetUnitAxis(EAxis::Y);
+				FVector2D Axis(MoveX, MoveY);
+				Axis.Normalize();
+				ControlledPawn->AddMovementInput(ScreenUpDir, Axis.Y);
+				ControlledPawn->AddMovementInput(ScreenRightDir, Axis.X);
+			}
+		}
+	}
+	bMoveInputReceivedThisFrame = false;
 
 	UpdateCharacterAimRotation(DeltaTime);
 }
@@ -917,6 +945,7 @@ void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 	{
 		return;
 	}
+	bMoveInputReceivedThisFrame = true;
 
 	const FRotator CameraYawRot(0.0, ProtoADR::CameraYawDeg, 0.0);
 	const FVector ScreenUpDir = FRotationMatrix(CameraYawRot).GetUnitAxis(EAxis::X);

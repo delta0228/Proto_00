@@ -179,6 +179,7 @@ private:
 	bool bDodgeSprintHeld = false;
 	bool bSprintActivatedDuringHold = false;
 	bool bCaseNotebookOpen = false;
+	bool bMoveInputReceivedThisFrame = false;
 	double DodgeSprintPressTimeSec = 0.0;
 
 	// RPG Interactive Dialogue State
