@@ -17,6 +17,8 @@
 | **Phase 3 (코어)** | `16×16` A* 안전 ISM 던전 · 40슬롯 HUD 풀 · 마스터 셰이더 · 50기 스트레스 맵 | 100% | 100% (10개 에셋) | UE 5.9 테스트 **2/2 PASS** (50시드 단절 0회) | 완료 |
 | **Phase 3 (마감)** | 2인 Listen Server PIE / 패키징 실측 60 FPS · 오디오 뱅크 | 텔레메트리/설정 준비 | 실측/사운드 제작 대기 | — | 최종 튜닝 대기 |
 | **보스 조우 컷신** | `UProtoCutsceneSubsystem` + `LS_BossWarden_Encounter` (6.5s 5컷) | 100% | 100% (`LS_BossWarden_Encounter`) | UE 5.9 테스트 **1/1 PASS** + 멱등성 2회 PASS | 완료 |
+| **3D 모르그 통합 미션** | `AProtoClueInteractable` 5종 + `TAB` 수첩/2단계 추리 → `KYLE REN` 보스전 | 100% | 100% (`L_Morgue_Dock07.umap`, LFS) | UE 5.9 테스트 **1/1 PASS** (`14/14` 전체) | 완료 |
+| **Phase 3 Polish 설계** | `NS_DamageNumbers` · `StateTree` · 2인 60 FPS 프로파일링 (`TASK-003`) | 설계 100% | [`PHASE3_POLISH_SPEC.md`](PHASE3_POLISH_SPEC.md) | `validate_ssot.py` **8/8 PASS** | 설계 완료 |
 | **20초 데모 영상** | UE 5.9 실시간 `gdigrab` (0~6.9s 보스 조우 컷신 → 6.9~20s 실전 전투) | 100% | 100% | 20.00s H.264 실시간 캡처 (후처리 0%) | 완료 |
 
 ---
@@ -98,7 +100,7 @@
 | 검증 항목 | 결과 | 비고 |
 |---|---|---|
 | `Proto_00Editor` UE 5.9 Win64 빌드 | **PASS (`ExitCode: 0`)** | 5개 C++ 모듈 에러/경고 0건 |
-| UE 5.9 Automation Suite (`Proto_00`) | **13 / 13 PASS** | Phase 1 (4) + Phase 2 (6) + Phase 3 (2) + Cinematics (1: `CutsceneRuntimeGuardsAndCleanup`) |
+| UE 5.9 Automation Suite (`Proto_00`) | **14 / 14 PASS** | Phase 1 (4) + Phase 2 (6) + Phase 3 (2) + Cinematics (1) + Morgue 3D Integration (1) |
 | `scripts/validate_ssot.py` | **8 / 8 PASS** | JSON 4종 자동 검증, JSON↔C++ 48/48 필드 일치, ADR 위반 0건 |
 
 ---
