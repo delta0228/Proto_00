@@ -7,11 +7,16 @@
 #include "ProtoClueInteractable.generated.h"
 
 class UStaticMeshComponent;
+class UPointLightComponent;
 
 /**
- * 3D Interactable Investigation Clue Beacon for the integrated Morgue Route mission (Belfort Dock Clamp-07).
- * Strictly obeys Proto_00 ADR: ZERO WidgetComponent — all [E] prompts and inspection cards are projected
- * cleanly in screen space by AProtoHUD.
+ * 3D Grounded Forensic Evidence Station for Belfort Dock Clamp-07.
+ * Wave 1-2 Upgrade:
+ * - Replaces bare floating yellow cubes with a grounded Imperial Investigation Bureau
+ *   forensic evidence tripod/terminal, local Shadow-OFF white-cyan worklight (draws the
+ *   player's eye naturally in the dim dawn dock without floating text clutter!), and an
+ *   expanding 3D holographic scan pulse ring on inspection.
+ * Strictly obeys Proto_00 ADR: ZERO WidgetComponent, local PointLight has CastShadows = false.
  */
 UCLASS()
 class PROTOCOMBAT_API AProtoClueInteractable : public AActor
@@ -25,18 +30,30 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	/** Server-authoritative clue inspection triggered by AProtoPlayerController::ServerInteractNearestClue. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
 	bool Interact(AActor* Interactor);
 
 	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
 	bool IsCollected() const { return bCollected; }
 
+	/** Triggers the expanding 3D forensic scan pulse ring visual feedback. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	void TriggerScanPulseVisual();
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Morgue")
 	TObjectPtr<UStaticMeshComponent> PedestalMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Morgue")
+	TObjectPtr<UStaticMeshComponent> StemPylonMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Morgue")
 	TObjectPtr<UStaticMeshComponent> BeaconCrystalMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Morgue")
+	TObjectPtr<UStaticMeshComponent> ScanPulseRingMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Morgue")
+	TObjectPtr<UPointLightComponent> ForensicWorkLight;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Morgue")
 	int32 ClueIndex = 0;
@@ -45,16 +62,16 @@ public:
 	FString ClueCode = TEXT("EV-01");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Morgue")
-	FString ClueTitle = TEXT("Clamp-07 Mass Log (-84 kg)");
+	FString ClueTitle = TEXT("클램프-07 질량 센서 로그 (-84 kg)");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Morgue")
-	FString ClueSummary = TEXT("Docking load dropped 18,420 kg -> 18,336 kg (-84 kg) with zero fuel/water vent log.");
+	FString ClueSummary = TEXT("02:26 나이트 스왈로우 도킹 하중이 연료·냉각수 배출 없이 -84 kg 급감.");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Morgue")
-	FString VaubanNote = TEXT("People lie, but mass records stay honest. That is one adult male plus an exoskeleton.");
+	FString VaubanNote = TEXT("사람은 거짓말을 해도 질량 센서는 거짓말을 못 해.");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Morgue")
-	float InteractionRadiusCm = 280.0f;
+	float InteractionRadiusCm = 270.0f;
 
 protected:
 	UFUNCTION()
@@ -67,4 +84,5 @@ protected:
 
 private:
 	float HoverPhase = 0.0f;
+	float ScanPulseElapsedSec = -1.0f;
 };

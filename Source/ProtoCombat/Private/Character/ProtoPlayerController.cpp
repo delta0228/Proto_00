@@ -116,10 +116,25 @@ void AProtoPlayerController::PlayerTick(float DeltaTime)
 		{
 			EndDialogue();
 		}
+		if (bClueInspectionActive)
+		{
+			EndClueInspection();
+		}
 		return;
 	}
 
 	if (bDialogueActive)
+	{
+		bDodgeSprintHeld = false;
+		bSprintActivatedDuringHold = false;
+		if (AProtoStoryNPC* Npc = ActiveDialogueNpc.Get())
+		{
+			Npc->SetDialogueActingState(true, CurrentDialogueNode.SpeakerMood, !IsDialogueTypewriterFinished());
+		}
+		return;
+	}
+
+	if (bClueInspectionActive)
 	{
 		bDodgeSprintHeld = false;
 		bSprintActivatedDuringHold = false;
@@ -464,7 +479,12 @@ bool AProtoPlayerController::StartDialogueWithNpc(AProtoStoryNPC* TargetNpc)
 	}
 
 	bCaseNotebookOpen = false;
+	if (bClueInspectionActive)
+	{
+		EndClueInspection();
+	}
 	bDialogueActive = true;
+	DialogueBeatCounter = 0;
 	ActiveDialogueNpc = TargetNpc;
 	DialogueLockedFeedback.Reset();
 
@@ -500,9 +520,11 @@ void AProtoPlayerController::EnterDialogueNode(FName NodeId)
 	}
 
 	CurrentDialogueNode = NextNode;
+	++DialogueBeatCounter;
 	DialogueNodeStartTimeSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	bDialogueTypewriterForcedComplete = false;
 	DialogueLockedFeedback.Reset();
+	Npc->SetDialogueActingState(true, CurrentDialogueNode.SpeakerMood, true);
 
 	if (!CurrentDialogueNode.GrantStoryFlagOnEnter.IsNone())
 	{
@@ -540,13 +562,87 @@ void AProtoPlayerController::UpdateDialogueCameraForCurrentNode()
 		return;
 	}
 
-	const FVector Midpoint = (ProtoChar->GetActorLocation() + Npc->GetActorLocation()) * 0.5;
+	// Asymmetric Over-the-Shoulder (OTS) RPG framing looking past player toward speaker!
+	const FVector ToNpc = (Npc->GetActorLocation() - ProtoChar->GetActorLocation()).GetSafeNormal2D();
+	float DesiredYaw = ProtoADR::CameraYawDeg;
+	if (!ToNpc.IsNearlyZero())
+	{
+		const float OtsSideSign = ((DialogueBeatCounter % 2) == 1) ? -1.0f : 1.0f;
+		DesiredYaw = FRotator::NormalizeAxis(ToNpc.Rotation().Yaw + OtsSideSign * 26.0f);
+	}
+
+	// Bias focus 65% toward the speaking NPC so their gestures & silhouette command the frame
+	const FVector WeightedFocus = FMath::Lerp(ProtoChar->GetActorLocation(), Npc->GetActorLocation(), 0.65);
 	CamRig->SetDialogueCameraFocus(
 		true,
-		Midpoint,
-		CurrentDialogueNode.CameraZoomArmCm,
-		CurrentDialogueNode.CameraPitchDeg,
-		ProtoADR::CameraYawDeg);
+		WeightedFocus,
+		CurrentDialogueNode.CameraZoomArmCm * 0.78f,
+		FMath::Clamp(CurrentDialogueNode.CameraPitchDeg + 5.0f, -28.0f, -14.0f),
+		DesiredYaw,
+		2.6f);
+}
+
+void AProtoPlayerController::StartClueInspection(AProtoClueInteractable* TargetClue)
+{
+	if (!IsValid(TargetClue) || IsCutsceneInputLocked())
+	{
+		return;
+	}
+
+	bCaseNotebookOpen = false;
+	bClueInspectionActive = true;
+	ActiveInspectedClue = TargetClue;
+	ClueInspectionStartTimeSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	TargetClue->TriggerScanPulseVisual();
+
+	if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+	{
+		const FVector ToClue = (TargetClue->GetActorLocation() - ProtoChar->GetActorLocation()).GetSafeNormal2D();
+		if (!ToClue.IsNearlyZero())
+		{
+			ProtoChar->SetActorRotation(FRotator(0.0, ToClue.Rotation().Yaw, 0.0));
+		}
+		if (UProtoCameraRigComponent* CamRig = ProtoChar->GetCameraRigComponent())
+		{
+			// Tight forensic close-up framing the 3D clue cleanly on left-center (right side shows live forensic diagram!)
+			const float ViewYaw = !ToClue.IsNearlyZero() ? FRotator::NormalizeAxis(ToClue.Rotation().Yaw - 32.0f) : ProtoADR::CameraYawDeg;
+			CamRig->SetDialogueCameraFocus(
+				true,
+				TargetClue->GetActorLocation() + FVector(0.0, 0.0, 35.0),
+				460.0f,
+				-24.0f,
+				ViewYaw,
+				2.2f);
+		}
+	}
+}
+
+void AProtoPlayerController::EndClueInspection()
+{
+	if (!bClueInspectionActive)
+	{
+		return;
+	}
+	bClueInspectionActive = false;
+	ActiveInspectedClue = nullptr;
+
+	if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+	{
+		if (UProtoCameraRigComponent* CamRig = ProtoChar->GetCameraRigComponent())
+		{
+			CamRig->SetDialogueCameraFocus(false);
+		}
+	}
+}
+
+float AProtoPlayerController::GetClueInspectionElapsedSec() const
+{
+	if (!bClueInspectionActive)
+	{
+		return 0.0f;
+	}
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : ClueInspectionStartTimeSec;
+	return FMath::Max(0.0f, static_cast<float>(Now - ClueInspectionStartTimeSec));
 }
 
 void AProtoPlayerController::AdvanceOrCompleteDialogue()
@@ -665,11 +761,16 @@ bool AProtoPlayerController::SelectDialogueChoice(int32 ChoiceIndexZeroBased)
 
 void AProtoPlayerController::EndDialogue()
 {
+	if (AProtoStoryNPC* Npc = ActiveDialogueNpc.Get())
+	{
+		Npc->SetDialogueActingState(false, TEXT(""), false);
+	}
 	bDialogueActive = false;
 	ActiveDialogueNpc = nullptr;
 	CurrentDialogueNode = FProtoDialogueNode();
 	bDialogueTypewriterForcedComplete = false;
 	DialogueLockedFeedback.Reset();
+	HoveredDialogueChoiceIndex = INDEX_NONE;
 
 	if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
 	{
@@ -754,6 +855,11 @@ void AProtoPlayerController::HandleInteractCluePressed()
 	{
 		return;
 	}
+	if (bClueInspectionActive)
+	{
+		EndClueInspection();
+		return;
+	}
 	if (bDialogueActive)
 	{
 		AdvanceOrCompleteDialogue();
@@ -802,8 +908,9 @@ void AProtoPlayerController::HandleInteractCluePressed()
 			}
 		}
 
-		// Prefer whichever 3D interactable (NPC vs Clue) is physically closer!
-		if (BestNpc && (!BestClue || BestNpcDistSq <= BestClueDistSq))
+		// Prefer uncollected Clues over already-collected Clues, and prefer nearby NPCs over already-collected Clues!
+		const bool bBestClueAlreadyCollected = (BestClue != nullptr) && BestClue->IsCollected();
+		if (BestNpc && (!BestClue || bBestClueAlreadyCollected || BestNpcDistSq <= BestClueDistSq))
 		{
 			StartDialogueWithNpc(BestNpc);
 			return;
@@ -811,6 +918,7 @@ void AProtoPlayerController::HandleInteractCluePressed()
 		if (BestClue)
 		{
 			ServerInteractNearestClue();
+			StartClueInspection(BestClue);
 			return;
 		}
 
@@ -830,7 +938,7 @@ void AProtoPlayerController::HandleInteractCluePressed()
 
 void AProtoPlayerController::HandleToggleCaseNotebookPressed()
 {
-	if (IsCutsceneInputLocked() || bDialogueActive)
+	if (IsCutsceneInputLocked() || bDialogueActive || bClueInspectionActive)
 	{
 		return;
 	}
@@ -930,7 +1038,7 @@ bool AProtoPlayerController::IsCutsceneInputLocked() const
 
 void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 {
-	if (IsCutsceneInputLocked() || bDialogueActive)
+	if (IsCutsceneInputLocked() || bDialogueActive || bClueInspectionActive)
 	{
 		return;
 	}
@@ -962,6 +1070,11 @@ void AProtoPlayerController::HandleDodgeSprintStarted()
 		HandleSkipCutscenePressed();
 		return;
 	}
+	if (bClueInspectionActive)
+	{
+		EndClueInspection();
+		return;
+	}
 	if (bDialogueActive)
 	{
 		AdvanceOrCompleteDialogue();
@@ -985,10 +1098,25 @@ void AProtoPlayerController::HandleDodgeSprintReleased()
 		{
 			EndDialogue();
 		}
+		if (bClueInspectionActive)
+		{
+			EndClueInspection();
+		}
 		return;
 	}
 
 	if (bDialogueActive)
+	{
+		bDodgeSprintHeld = false;
+		bSprintActivatedDuringHold = false;
+		if (AProtoStoryNPC* Npc = ActiveDialogueNpc.Get())
+		{
+			Npc->SetDialogueActingState(true, CurrentDialogueNode.SpeakerMood, !IsDialogueTypewriterFinished());
+		}
+		return;
+	}
+
+	if (bClueInspectionActive)
 	{
 		bDodgeSprintHeld = false;
 		bSprintActivatedDuringHold = false;
@@ -1021,6 +1149,11 @@ void AProtoPlayerController::HandlePrimaryAttackStarted()
 {
 	if (IsCutsceneInputLocked())
 	{
+		return;
+	}
+	if (bClueInspectionActive)
+	{
+		EndClueInspection();
 		return;
 	}
 	if (bDialogueActive)
@@ -1084,7 +1217,7 @@ void AProtoPlayerController::HandlePrimaryAttackStarted()
 
 void AProtoPlayerController::HandleSecondaryAttackStarted()
 {
-	if (IsCutsceneInputLocked() || bDialogueActive)
+	if (IsCutsceneInputLocked() || bDialogueActive || bClueInspectionActive)
 	{
 		return;
 	}
@@ -1119,6 +1252,11 @@ void AProtoPlayerController::HandleSecondaryAttackStarted()
 
 void AProtoPlayerController::HandleSkipCutscenePressed()
 {
+	if (bClueInspectionActive)
+	{
+		EndClueInspection();
+		return;
+	}
 	if (bDialogueActive)
 	{
 		EndDialogue();

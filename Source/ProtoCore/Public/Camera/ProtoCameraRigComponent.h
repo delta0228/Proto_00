@@ -42,14 +42,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Camera")
 	bool IsUltrawideLetterboxActive() const { return bLetterboxActive; }
 
-	/** Smoothly blends camera into RPG two-shot dialogue framing and restores exact ADR locks on exit. */
+	/** Smoothly blends camera into RPG over-the-shoulder dialogue framing (+ subtle DoF) and restores exact ADR locks on exit. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Camera|Story")
 	void SetDialogueCameraFocus(
 		bool bActive,
 		const FVector& FocusWorldPos = FVector::ZeroVector,
 		float TargetArmCm = 880.0f,
 		float TargetPitchDeg = -24.0f,
-		float TargetYawDeg = 45.0f);
+		float TargetYawDeg = 45.0f,
+		float ShallowDoFFstop = 2.8f);
 
 	UFUNCTION(BlueprintCallable, Category = "Proto|Camera|Story")
 	bool IsDialogueCameraActive() const { return bDialogueCameraActive; }
@@ -92,11 +93,12 @@ private:
 
 	bool bLetterboxActive = false;
 
-	// Reversible RPG Dialogue Camera Focus state
+	// Reversible RPG Dialogue / Forensic Close-Up Camera Focus state
 	bool bDialogueCameraActive = false;
 	bool bDialogueCameraReturning = false;
 	FVector DialogueFocusWorldPos = FVector::ZeroVector;
 	float DialogueTargetArmCm = 880.0f;
 	float DialogueTargetPitchDeg = -24.0f;
 	float DialogueTargetYawDeg = 45.0f;
+	float DialogueDoFFstop = 2.8f;
 };

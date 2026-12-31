@@ -231,21 +231,28 @@ void UProtoCameraRigComponent::SetDialogueCameraFocus(
 	const FVector& FocusWorldPos,
 	float TargetArmCm,
 	float TargetPitchDeg,
-	float TargetYawDeg)
+	float TargetYawDeg,
+	float ShallowDoFFstop)
 {
 	if (bActive)
 	{
 		bDialogueCameraActive = true;
 		bDialogueCameraReturning = false;
 		DialogueFocusWorldPos = FocusWorldPos;
-		DialogueTargetArmCm = FMath::Clamp(TargetArmCm, 520.0f, 1800.0f);
+		DialogueTargetArmCm = FMath::Clamp(TargetArmCm, 400.0f, 1800.0f);
 		DialogueTargetPitchDeg = FMath::Clamp(TargetPitchDeg, -52.0f, -12.0f);
 		DialogueTargetYawDeg = TargetYawDeg;
+		DialogueDoFFstop = FMath::Clamp(ShallowDoFFstop, 1.4f, 16.0f);
 	}
 	else if (bDialogueCameraActive)
 	{
 		bDialogueCameraActive = false;
 		bDialogueCameraReturning = true;
+		if (Camera)
+		{
+			Camera->PostProcessSettings.bOverride_DepthOfFieldFstop = false;
+			Camera->PostProcessSettings.bOverride_DepthOfFieldFocalDistance = false;
+		}
 	}
 }
 
@@ -258,6 +265,11 @@ void UProtoCameraRigComponent::ForceRestoreADRCameraImmediate()
 		SpringArm->SetWorldRotation(FRotator(ProtoADR::CameraPitchDeg, ProtoADR::CameraYawDeg, 0.0f));
 		SpringArm->TargetArmLength = ProtoADR::CameraArmLengthCm;
 		SpringArm->TargetOffset = ProtoADR::CameraTargetOffsetCm;
+	}
+	if (Camera)
+	{
+		Camera->PostProcessSettings.bOverride_DepthOfFieldFstop = false;
+		Camera->PostProcessSettings.bOverride_DepthOfFieldFocalDistance = false;
 	}
 }
 
@@ -354,6 +366,15 @@ void UProtoCameraRigComponent::UpdateDialogueCameraBlend(float DeltaTime)
 		SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, SafeArmCm, DeltaTime, BlendSpeed);
 		SpringArm->SetWorldRotation(FMath::RInterpTo(SpringArm->GetComponentRotation(), DesiredRot, DeltaTime, BlendSpeed));
 		SpringArm->TargetOffset = FMath::VInterpTo(SpringArm->TargetOffset, DesiredOffset, DeltaTime, BlendSpeed);
+
+		// Subtle theatrical shallow DoF softening the distant dock background during dialogue / clue inspection
+		if (Camera)
+		{
+			Camera->PostProcessSettings.bOverride_DepthOfFieldFstop = true;
+			Camera->PostProcessSettings.DepthOfFieldFstop = DialogueDoFFstop;
+			Camera->PostProcessSettings.bOverride_DepthOfFieldFocalDistance = true;
+			Camera->PostProcessSettings.DepthOfFieldFocalDistance = FMath::Max(180.0f, SpringArm->TargetArmLength);
+		}
 		return;
 	}
 

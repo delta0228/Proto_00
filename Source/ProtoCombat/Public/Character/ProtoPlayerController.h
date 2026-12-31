@@ -14,6 +14,7 @@ class UInputMappingContext;
 class UInputAction;
 class ULevelSequence;
 class AProtoStoryNPC;
+class AProtoClueInteractable;
 struct FInputActionValue;
 
 DECLARE_MULTICAST_DELEGATE(FOnProtoToggleTelemetry);
@@ -99,6 +100,22 @@ public:
 	/** Exits RPG dialogue mode and smoothly restores the ADR isometric camera. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	void EndDialogue();
+
+	/** Enters Forensic Evidence Close-Up Mode (zooms onto 3D clue + renders bespoke forensic diagram). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void StartClueInspection(AProtoClueInteractable* TargetClue);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void EndClueInspection();
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	bool IsClueInspectionActive() const { return bClueInspectionActive; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	AProtoClueInteractable* GetInspectedClue() const { return ActiveInspectedClue.Get(); }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	float GetClueInspectionElapsedSec() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	bool IsDialogueActive() const { return bDialogueActive; }
@@ -189,16 +206,21 @@ private:
 	bool bMoveInputReceivedThisFrame = false;
 	double DodgeSprintPressTimeSec = 0.0;
 
-	// RPG Interactive Dialogue State
+	// RPG Interactive Dialogue & Forensic Close-Up State
 	bool bDialogueActive = false;
 	TWeakObjectPtr<AProtoStoryNPC> ActiveDialogueNpc;
 	FProtoDialogueNode CurrentDialogueNode;
 	double DialogueNodeStartTimeSec = 0.0;
+	int32 DialogueBeatCounter = 0;
 	bool bDialogueTypewriterForcedComplete = false;
 	FString DialogueLockedFeedback;
 	double DialogueLockedFeedbackExpireSec = -1.0;
 	int32 HoveredDialogueChoiceIndex = INDEX_NONE;
 	int32 HoveredNotebookChoiceIndex = INDEX_NONE;
+
+	bool bClueInspectionActive = false;
+	TWeakObjectPtr<AProtoClueInteractable> ActiveInspectedClue;
+	double ClueInspectionStartTimeSec = 0.0;
 
 	// Server-side authoritative aim state + client RPC throttle
 	FVector ServerAuthoritativeAimDir = FVector::ForwardVector;

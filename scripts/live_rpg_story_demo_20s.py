@@ -259,8 +259,10 @@ class RPGStoryLivePlayer:
                 self.set_stage("INSPECT_EV02_HOLD", elapsed, f"pos={px:.0f},{py:.0f}")
 
         elif self.stage == "INSPECT_EV02_HOLD":
-            # Hold 1.45s so viewer sees EV-02 beacon turn cyan + EVIDENCE LOGGED card + Clues 1/5
-            if dt_stage >= 1.45:
+            # Hold 2.3s to showcase Mode 3 Forensic Close-Up Camera + Live Human vs Belari Biomechanical Diagram, then close with E!
+            if dt_stage >= 2.30:
+                self.tap(VK_E)
+                time.sleep(0.15)
                 self.set_stage("WALK_TO_TARSEM", elapsed)
 
         elif self.stage == "WALK_TO_TARSEM":

@@ -11,11 +11,14 @@ class UStaticMeshComponent;
 class AProtoGameStateBase;
 
 /**
- * 3D Interactive RPG Story NPC standing inside the UE 5.9 world (Belfort Dock Clamp-07).
- * Features 80s-90s Military Mecha OVA stylized silhouette (species-differentiated),
- * proximity attention-turn + breathing animation, overhead RPG speech barks,
- * and full branching dialogue graphs with clue-gated Evidence Presentation.
- * Strictly obeys Proto_00 ADR: ZERO WidgetComponent (AProtoHUD projects markers & barks).
+ * 3D Interactive RPG Story NPC standing inside Belfort Dock Clamp-07.
+ * Wave 1-2 Upgrade:
+ * - Distinct silhouette-first body assemblies per character/species (slouched coated Vauban,
+ *   208cm long-armed Belari Tar-Sem, crisp uniformed clipboard Marcel, pressure-suit Nul,
+ *   robed halo-crowned Seraph-9, salvage-rig Kyle Ren) with grounded dark contact shadows.
+ * - Live dialogue acting poses driven by current node Mood & speaking state (head tilt/bow,
+ *   torso lean, arm gestures, upward glance when referencing overhead rigging/clamps).
+ * Strictly obeys Proto_00 ADR: ZERO WidgetComponent.
  */
 UCLASS()
 class PROTOCOMBAT_API AProtoStoryNPC : public AActor
@@ -28,29 +31,27 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
 
-	/** Resolves the appropriate entry node for the current mission phase & story flags. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	FName ResolveEntryNodeId(const AProtoGameStateBase* GameState) const;
 
-	/** Looks up a dialogue node by ID from this NPC's dialogue graph. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	bool FindDialogueNode(FName NodeId, FProtoDialogueNode& OutNode) const;
 
-	/** Returns the contextual overhead RPG bark text (changes after interview / clue breakthroughs). */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	FString GetContextualBark(const AProtoGameStateBase* GameState) const;
 
-	/** Returns quest marker symbol ("!", "?", "*", or "") based on mission phase and flags. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	FString GetQuestMarkerSymbol(const AProtoGameStateBase* GameState) const;
 
-	/** Returns the OVA accent color for this NPC's nameplate and portrait emblem. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	FLinearColor GetAccentColor() const;
 
-	/** Rebuilds 3D OVA silhouette styling and default branching dialogue graph for NpcId/Archetype. */
 	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
 	void ConfigureForNpcProfile(FName InNpcId, EProtoNpcArchetype InArchetype);
+
+	/** Drives live dialogue body language (head bow, aggressive lean, arm gesture, ceiling glance). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void SetDialogueActingState(bool bInDialogue, const FString& InMood, bool bInSpeaking);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
 	FName NpcId = FName(TEXT("VAUBAN"));
@@ -59,19 +60,19 @@ public:
 	EProtoNpcArchetype Archetype = EProtoNpcArchetype::VaubanPartner;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
-	FString DisplayName = TEXT("EMILE VAUBAN");
+	FString DisplayName = TEXT("에밀 보방");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
-	FString RoleTag = TEXT("INVESTIGATOR PARTNER");
+	FString RoleTag = TEXT("벨포르 기록국 수사 파트너");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
 	FName InterviewedFlag = FName(TEXT("Flag.Interviewed.Vauban"));
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
-	float InteractionRadiusCm = 330.0f;
+	float InteractionRadiusCm = 320.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
-	float BarkVisibleRadiusCm = 920.0f;
+	float BarkVisibleRadiusCm = 520.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
 	FString AmbientBarkText;
@@ -88,15 +89,45 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Proto|Story")
 	TArray<FProtoDialogueNode> DialogueNodes;
 
-	/** Stylized 80s-90s SF OVA 3D composite parts (no skeletal asset required for greybox/OVA MVP). */
+	// Articulated silhouette pivots & composite Real-Robot / Ligne Claire character meshes
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
-	TObjectPtr<UStaticMeshComponent> LegsMesh;
+	TObjectPtr<USceneComponent> UpperBodyPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<USceneComponent> HeadPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> ContactShadowMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> LegLeftMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> LegRightMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> PelvisBeltMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
 	TObjectPtr<UStaticMeshComponent> TorsoMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
-	TObjectPtr<UStaticMeshComponent> ShoulderAccentMesh;
+	TObjectPtr<UStaticMeshComponent> CoatOrPackMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> ShoulderLeftMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> ShoulderRightMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> ArmLeftMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> ArmRightMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
+	TObjectPtr<UStaticMeshComponent> PropAccessoryMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
 	TObjectPtr<UStaticMeshComponent> HeadMesh;
@@ -104,14 +135,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
 	TObjectPtr<UStaticMeshComponent> VisorEmblemMesh;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Visual")
-	TObjectPtr<UStaticMeshComponent> BaseRingMesh;
-
 private:
 	void ApplyArchetypeVisuals();
 	void PopulateDefaultDialogueGraph();
 
 	float AnimPhase = 0.0f;
-	float BaseTorsoZ = 108.0f;
-	float BaseHeadZ = 160.0f;
+	float BaseUpperBodyZ = 92.0f;
+	float BaseUpperPitchDeg = 0.0f;
+	float BaseUpperRollDeg = 0.0f;
+	FRotator BaseArmRightRot = FRotator::ZeroRotator;
+	FRotator BaseArmLeftRot = FRotator::ZeroRotator;
+
+	bool bIsInDialogueActing = false;
+	bool bIsCurrentlySpeaking = false;
+	FString CurrentActingMood;
 };

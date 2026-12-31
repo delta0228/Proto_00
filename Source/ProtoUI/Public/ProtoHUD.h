@@ -64,6 +64,7 @@ private:
 	void DrawMorgueInvestigationHUD();
 	void DrawStoryNpcMarkersAndBarks();
 	void DrawRPGDialogueOverlay();
+	void DrawForensicClueInspectionOverlay();
 	void DrawStoryChapterBanner();
 	void DrawRadioCommsStrip();
 	void DrawTacticalPortraitEmblem(float X, float Y, float W, float H, const FString& PortraitCode, const FLinearColor& Accent, bool bIsSpeaking);
