@@ -16,6 +16,7 @@
 #include "Game/ProtoGameStateBase.h"
 #include "GAS/ProtoAttributeSet.h"
 #include "HAL/IConsoleManager.h"
+#include "Investigation/ProtoClueInteractable.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -89,6 +90,8 @@ void AProtoHUD::DrawHUD()
 	DrawPooledHealthBars();
 	DrawBossBannerHUD();
 	DrawPlayerStatusHUD();
+	DrawMorgueInvestigationHUD();
+	DrawMorgueCaseNotebookOverlay();
 	DrawDeathRecapOverlay();
 	ExportReadOnlyBotStateIfEnabled();
 
@@ -591,6 +594,229 @@ void AProtoHUD::DrawCutsceneOverlay(float ElapsedSec, const FString& Title, cons
 			FLinearColor(0.88f, 0.82f, 0.45f, 0.85f),
 			W - 315.0f,
 			BadgeY);
+	}
+}
+
+void AProtoHUD::DrawMorgueInvestigationHUD()
+{
+	UWorld* World = GetWorld();
+	APlayerController* PC = GetOwningPlayerController();
+	const AProtoGameStateBase* GS = World ? World->GetGameState<AProtoGameStateBase>() : nullptr;
+	if (!Canvas || !World || !PC || !GS || !GS->IsMorgueMissionActive())
+	{
+		return;
+	}
+
+	const EProtoMorgueMissionPhase Phase = GS->GetMorgueMissionPhase();
+	const int32 Found = GS->GetCollectedClueCount();
+	const int32 Total = GS->GetTotalRequiredClues();
+
+	// 1. Top-Left OVA Case Mission Tracker
+	const float BoxX = 18.0f;
+	const float BoxY = 16.0f;
+	const float BoxW = 390.0f;
+	const float BoxH = 82.0f;
+	DrawRect(FLinearColor(0.03f, 0.05f, 0.09f, 0.86f), BoxX, BoxY, BoxW, BoxH);
+	DrawRect(FLinearColor(0.85f, 0.64f, 0.30f, 0.95f), BoxX, BoxY, 4.0f, BoxH);
+	DrawLine(BoxX, BoxY, BoxX + BoxW, BoxY, FLinearColor(0.85f, 0.64f, 0.30f, 0.7f), 1.5f);
+
+	DrawText(TEXT("CASE #MORGUE-001 // BELFORT CLAMP-07 (NIGHT SWALLOW)"), FLinearColor(0.95f, 0.76f, 0.42f, 1.0f), BoxX + 12.0f, BoxY + 7.0f);
+
+	FString PhaseLine;
+	FLinearColor PhaseCol(0.76f, 0.90f, 0.98f, 1.0f);
+	if (Phase == EProtoMorgueMissionPhase::InvestigateClamp07)
+	{
+		PhaseLine = FString::Printf(TEXT("OBJECTIVE: Inspect 3D Clues (%d / %d)  [E] Inspect"), Found, Total);
+	}
+	else if (Phase == EProtoMorgueMissionPhase::DeductionConfrontation)
+	{
+		PhaseLine = TEXT("ALL 5 CLUES SECURED! Press [TAB] or [E] to Confront Culprit");
+		PhaseCol = FLinearColor(1.0f, 0.84f, 0.25f, 1.0f);
+	}
+	else if (Phase == EProtoMorgueMissionPhase::BossConfrontation)
+	{
+		PhaseLine = TEXT("COMBAT: Defeat Kyle Ren's Heavy Exoskeleton Frame!");
+		PhaseCol = FLinearColor(1.0f, 0.38f, 0.34f, 1.0f);
+	}
+	else if (Phase == EProtoMorgueMissionPhase::MissionCleared)
+	{
+		PhaseLine = TEXT("CASE CLOSED // Do not open the door. Let silence pass first.");
+		PhaseCol = FLinearColor(0.38f, 0.92f, 0.66f, 1.0f);
+	}
+	DrawText(PhaseLine, PhaseCol, BoxX + 12.0f, BoxY + 29.0f);
+	DrawText(TEXT("[E] Investigate Clue   [TAB] Case Notebook & Deduction"), FLinearColor(0.62f, 0.76f, 0.88f, 0.95f), BoxX + 12.0f, BoxY + 54.0f);
+
+	// 2. Screen-Projected 3D Clue Beacon Labels (ZERO WidgetComponent!)
+	const APawn* PlayerPawn = PC->GetPawn();
+	const FVector PlayerLoc = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
+	for (TActorIterator<AProtoClueInteractable> It(World); It; ++It)
+	{
+		AProtoClueInteractable* Clue = *It;
+		if (!IsValid(Clue))
+		{
+			continue;
+		}
+		const FVector MarkerWorld = Clue->GetActorLocation() + FVector(0.0, 0.0, 168.0);
+		FVector2D ScreenPos;
+		if (!PC->ProjectWorldLocationToScreen(MarkerWorld, ScreenPos, true))
+		{
+			continue;
+		}
+		if (ScreenPos.X < 20.0 || ScreenPos.X > Canvas->SizeX - 20.0 || ScreenPos.Y < 20.0 || ScreenPos.Y > Canvas->SizeY - 90.0)
+		{
+			continue;
+		}
+
+		const float Dist2D = PlayerPawn ? FVector::Dist2D(PlayerLoc, Clue->GetActorLocation()) : 9999.0f;
+		const bool bInRange = (Dist2D <= Clue->InteractionRadiusCm);
+		const FString Label = Clue->IsCollected()
+			? FString::Printf(TEXT("[OK] %s"), *Clue->ClueCode)
+			: (bInRange
+				? FString::Printf(TEXT("[E] INSPECT %s: %s"), *Clue->ClueCode, *Clue->ClueTitle)
+				: FString::Printf(TEXT("? %s: %s"), *Clue->ClueCode, *Clue->ClueTitle));
+
+		const float TagW = FMath::Clamp(static_cast<float>(Label.Len()) * 7.6f + 16.0f, 84.0f, 320.0f);
+		const float TagX = ScreenPos.X - TagW * 0.5f;
+		const float TagY = ScreenPos.Y - 22.0f;
+		const FLinearColor BgCol = Clue->IsCollected()
+			? FLinearColor(0.04f, 0.14f, 0.12f, 0.78f)
+			: (bInRange ? FLinearColor(0.22f, 0.15f, 0.03f, 0.92f) : FLinearColor(0.03f, 0.05f, 0.09f, 0.80f));
+		const FLinearColor TxtCol = Clue->IsCollected()
+			? FLinearColor(0.42f, 0.92f, 0.72f, 0.95f)
+			: (bInRange ? FLinearColor(1.0f, 0.88f, 0.35f, 1.0f) : FLinearColor(0.84f, 0.90f, 0.96f, 0.90f));
+
+		DrawRect(BgCol, TagX, TagY, TagW, 22.0f);
+		DrawText(Label, TxtCol, TagX + 8.0f, TagY + 4.0f);
+	}
+
+	// 3. Recent Inspected Clue & Vauban Noir Dialogue Card (visible for 9 seconds after inspection)
+	if (GS->GetSecondsSinceLastClueInspect() <= 9.0f && !GS->GetLastInspectedClueCode().IsEmpty())
+	{
+		const float CardW = FMath::Min(760.0f, Canvas->SizeX - 60.0f);
+		const float CardH = 84.0f;
+		const float CardX = (Canvas->SizeX - CardW) * 0.5f;
+		const float CardY = Canvas->SizeY - 178.0f;
+		DrawRect(FLinearColor(0.03f, 0.05f, 0.09f, 0.92f), CardX, CardY, CardW, CardH);
+		DrawRect(FLinearColor(0.32f, 0.78f, 0.94f, 0.95f), CardX, CardY, 4.0f, CardH);
+		DrawText(
+			FString::Printf(TEXT("EVIDENCE LOGGED // %s: %s"), *GS->GetLastInspectedClueCode(), *GS->GetLastInspectedClueTitle()),
+			FLinearColor(0.98f, 0.82f, 0.42f, 1.0f),
+			CardX + 14.0f,
+			CardY + 8.0f);
+		DrawText(GS->GetLastInspectedClueSummary(), FLinearColor(0.90f, 0.94f, 0.98f, 1.0f), CardX + 14.0f, CardY + 30.0f);
+		DrawText(FString::Printf(TEXT("[EMILE VAUBAN] %s"), *GS->GetLastInspectedVaubanNote()), FLinearColor(0.55f, 0.88f, 0.98f, 1.0f), CardX + 14.0f, CardY + 54.0f);
+	}
+
+	// 4. Mission Cleared Epilogue Banner
+	if (Phase == EProtoMorgueMissionPhase::MissionCleared)
+	{
+		const float BannerW = 620.0f;
+		const float BannerH = 92.0f;
+		const float BannerX = (Canvas->SizeX - BannerW) * 0.5f;
+		const float BannerY = Canvas->SizeY * 0.22f;
+		DrawRect(FLinearColor(0.02f, 0.06f, 0.08f, 0.92f), BannerX, BannerY, BannerW, BannerH);
+		DrawLine(BannerX, BannerY, BannerX + BannerW, BannerY, FLinearColor(0.38f, 0.92f, 0.66f, 1.0f), 2.5f);
+		DrawText(TEXT("TRUE ENDING // CASE #MORGUE-001 CLOSED"), FLinearColor(0.45f, 0.96f, 0.72f, 1.0f), BannerX + 18.0f, BannerY + 12.0f, nullptr, 1.25f);
+		DrawText(TEXT("Kyle Ren's exoskeleton neutralized. Celeste & Ines Morgue's lullaby warning preserved."), FLinearColor(0.90f, 0.95f, 0.98f, 1.0f), BannerX + 18.0f, BannerY + 42.0f);
+		DrawText(TEXT("\"Do not open the door. Let silence pass first.\" — Belfort Clamp-07 Archive"), FLinearColor(0.96f, 0.82f, 0.48f, 1.0f), BannerX + 18.0f, BannerY + 64.0f);
+	}
+}
+
+void AProtoHUD::DrawMorgueCaseNotebookOverlay()
+{
+	UWorld* World = GetWorld();
+	const AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController());
+	const AProtoGameStateBase* GS = World ? World->GetGameState<AProtoGameStateBase>() : nullptr;
+	if (!Canvas || !World || !PC || !GS || !PC->IsCaseNotebookOpen() || !GS->IsMorgueMissionActive())
+	{
+		return;
+	}
+
+	const float PanelW = FMath::Min(820.0f, Canvas->SizeX - 80.0f);
+	const float PanelH = FMath::Min(440.0f, Canvas->SizeY - 140.0f);
+	const float PanelX = (Canvas->SizeX - PanelW) * 0.5f;
+	const float PanelY = (Canvas->SizeY - PanelH) * 0.5f - 10.0f;
+
+	DrawRect(FLinearColor(0.02f, 0.04f, 0.07f, 0.95f), PanelX, PanelY, PanelW, PanelH);
+	DrawLine(PanelX, PanelY, PanelX + PanelW, PanelY, FLinearColor(0.88f, 0.66f, 0.30f, 1.0f), 2.5f);
+
+	DrawText(
+		FString::Printf(TEXT("CASE NOTEBOOK // MORGUE ROUTE (%d / %d CLUES)   [TAB] Close"), GS->GetCollectedClueCount(), GS->GetTotalRequiredClues()),
+		FLinearColor(0.98f, 0.82f, 0.42f, 1.0f),
+		PanelX + 18.0f,
+		PanelY + 14.0f,
+		nullptr,
+		1.15f);
+
+	// 4-Species Witness Summary Strip
+	DrawRect(FLinearColor(0.05f, 0.09f, 0.14f, 0.92f), PanelX + 18.0f, PanelY + 46.0f, PanelW - 36.0f, 64.0f);
+	DrawText(TEXT("4-SPECIES WITNESS MATRIX (02:17 BELFORT CLAMP-07):"), FLinearColor(0.48f, 0.86f, 0.98f, 1.0f), PanelX + 28.0f, PanelY + 52.0f);
+	DrawText(TEXT("  [Human] Marcel: Imperial Common shout   |   [Belari] Tar-Sem: Dual-tone Belari warning"), FLinearColor(0.86f, 0.90f, 0.95f, 1.0f), PanelX + 28.0f, PanelY + 72.0f);
+	DrawText(TEXT("  [Orpin] Nul: Hull vibration 'DANGER'    |   [Machine-Monk] Seraph-9: Non-natural wave code"), FLinearColor(0.86f, 0.90f, 0.95f, 1.0f), PanelX + 28.0f, PanelY + 90.0f);
+
+	// Clue checklist (5 physical clues)
+	const TCHAR* ClueLabels[5] = {
+		TEXT("EV-01: Clamp-07 Mass Log (18,420 kg -> 18,336 kg, -84 kg delta)"),
+		TEXT("EV-02: Ceiling Mag-Boot Prints & Human Exoskeleton Coolant (Belari cannot wear)"),
+		TEXT("EV-03: Gravity Well & 45cm Recycling Hatch Seal Scratches + Artificial Muscle Fibers"),
+		TEXT("EV-04: Emergency Translator Log (02:17 Celeste Morgue 4-Species Simultaneous Broadcast)"),
+		TEXT("EV-05: Torn Paper Star Chart Memo ('Silent Route, 3rd Gravity Well, Do Not Tell Kyle')")
+	};
+
+	float CurY = PanelY + 122.0f;
+	for (int32 i = 0; i < 5; ++i)
+	{
+		const bool bHas = GS->IsClueCollected(i);
+		const FString Line = bHas
+			? FString::Printf(TEXT("[VERIFIED] %s"), ClueLabels[i])
+			: FString::Printf(TEXT("[LOCKED  ] EV-0%d: Explore Belfort Clamp-07 & press [E] on yellow beacon"), i + 1);
+		DrawText(Line, bHas ? FLinearColor(0.45f, 0.95f, 0.72f, 1.0f) : FLinearColor(0.48f, 0.54f, 0.62f, 0.9f), PanelX + 24.0f, CurY);
+		CurY += 22.0f;
+	}
+
+	// Interactive 2-Stage Deduction Panel (unlocks when 5/5 clues are secured)
+	const float DedY = CurY + 12.0f;
+	DrawRect(FLinearColor(0.06f, 0.08f, 0.13f, 0.95f), PanelX + 18.0f, DedY, PanelW - 36.0f, PanelY + PanelH - DedY - 16.0f);
+
+	if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::DeductionConfrontation)
+	{
+		const int32 Step = GS->GetDeductionStep();
+		if (Step == 0)
+		{
+			DrawText(TEXT("DEDUCTION 1/2: Why did 4 species hear 4 different languages at 02:17? (Press [1], [2], or [3])"), FLinearColor(1.0f, 0.84f, 0.30f, 1.0f), PanelX + 28.0f, DedY + 10.0f);
+			DrawText(TEXT("  [1] Belari worker Tar-Sem used dual-tone mimicry to confuse witnesses"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 34.0f);
+			DrawText(TEXT("  [2] Celeste's Emergency Translator broadcast her warning to all 4 species simultaneously"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 56.0f);
+			DrawText(TEXT("  [3] Four alien accomplices broke into Night Swallow together"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 78.0f);
+		}
+		else if (Step == 1)
+		{
+			DrawText(TEXT("DEDUCTION 2/2 — FINAL ACCUSATION: Expose the sealed-shuttle culprit! (Press [1], [2], or [3])"), FLinearColor(1.0f, 0.45f, 0.38f, 1.0f), PanelX + 28.0f, DedY + 10.0f);
+			DrawText(TEXT("  [1] KYLE REN: Human exoskeleton + 45cm recycling hatch + -84kg mass log + star chart memo"), FLinearColor(0.95f, 0.96f, 0.98f, 1.0f), PanelX + 28.0f, DedY + 34.0f);
+			DrawText(TEXT("  [2] TAR-SEM: Long Belari arms and dual-tone voice reported in the tabloid"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 56.0f);
+			DrawText(TEXT("  [3] KYLE REN (Bluff): Accuse on motive alone without presenting physical evidence"), FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), PanelX + 28.0f, DedY + 78.0f);
+		}
+
+		if (!GS->GetLastDeductionFeedback().IsEmpty())
+		{
+			const FLinearColor FbCol = GS->WasLastDeductionError()
+				? FLinearColor(1.0f, 0.45f, 0.42f, 1.0f)
+				: FLinearColor(0.42f, 0.96f, 0.72f, 1.0f);
+			DrawText(GS->GetLastDeductionFeedback(), FbCol, PanelX + 28.0f, DedY + 112.0f);
+		}
+	}
+	else if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::InvestigateClamp07)
+	{
+		DrawText(
+			FString::Printf(TEXT("DEDUCTION LOCKED: Collect all %d physical clues around Clamp-07 first (%d remaining)."),
+				GS->GetTotalRequiredClues(),
+				FMath::Max(0, GS->GetTotalRequiredClues() - GS->GetCollectedClueCount())),
+			FLinearColor(0.76f, 0.84f, 0.92f, 0.95f),
+			PanelX + 28.0f,
+			DedY + 18.0f);
+	}
+	else
+	{
+		DrawText(TEXT("DEDUCTION COMPLETE — Kyle Ren unmasked! Engage Heavy Exoskeleton Frame in Belfort Dock-07."), FLinearColor(0.45f, 0.95f, 0.72f, 1.0f), PanelX + 28.0f, DedY + 18.0f);
 	}
 }
 

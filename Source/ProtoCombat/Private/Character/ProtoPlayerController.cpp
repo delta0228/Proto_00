@@ -1,15 +1,18 @@
 // Copyright Proto_00. All Rights Reserved.
 
 #include "Character/ProtoPlayerController.h"
+#include "Boss/ProtoBossCharacter.h"
 #include "Character/ProtoPlayerCharacter.h"
 #include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Game/ProtoGameStateBase.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
 #include "InputActionValue.h"
+#include "Investigation/ProtoClueInteractable.h"
 #include "LevelSequence.h"
 #include "Movement/ProtoCharacterMovementComponent.h"
 #include "ProtoGameplayTags.h"
@@ -76,6 +79,11 @@ void AProtoPlayerController::SetupInputComponent()
 	{
 		InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &AProtoPlayerController::HandleToggleTelemetry);
 		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AProtoPlayerController::HandleSkipCutscenePressed);
+		InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AProtoPlayerController::HandleInteractCluePressed);
+		InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AProtoPlayerController::HandleToggleCaseNotebookPressed);
+		InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice1);
+		InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice2);
+		InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice3);
 		if (!PrimaryAttackAction)
 		{
 			InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AProtoPlayerController::HandlePrimaryAttackStarted);
@@ -240,6 +248,192 @@ void AProtoPlayerController::ServerRequestSkipBossCutscene_Implementation()
 		{
 			CutsceneSub->ServerForceSkipCutscene();
 		}
+	}
+}
+
+void AProtoPlayerController::ServerInteractNearestClue_Implementation()
+{
+	UWorld* World = GetWorld();
+	APawn* ControlledPawn = GetPawn();
+	if (!World || !ControlledPawn)
+	{
+		return;
+	}
+
+	AProtoClueInteractable* BestClue = nullptr;
+	float BestDistSq = TNumericLimits<float>::Max();
+	const FVector MyLoc = ControlledPawn->GetActorLocation();
+
+	for (TActorIterator<AProtoClueInteractable> It(World); It; ++It)
+	{
+		AProtoClueInteractable* Clue = *It;
+		if (!IsValid(Clue))
+		{
+			continue;
+		}
+		const float DistSq = FVector::DistSquared2D(MyLoc, Clue->GetActorLocation());
+		if (DistSq <= FMath::Square(Clue->InteractionRadiusCm) && DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			BestClue = Clue;
+		}
+	}
+
+	if (BestClue)
+	{
+		BestClue->Interact(ControlledPawn);
+	}
+}
+
+void AProtoPlayerController::ServerSubmitMorgueDeduction_Implementation(int32 ChoiceIndex)
+{
+	UWorld* World = GetWorld();
+	AProtoGameStateBase* GS = World ? World->GetGameState<AProtoGameStateBase>() : nullptr;
+	if (!GS || !GS->IsMorgueMissionActive())
+	{
+		return;
+	}
+	if (GS->GetMorgueMissionPhase() != EProtoMorgueMissionPhase::DeductionConfrontation)
+	{
+		return;
+	}
+
+	const int32 Step = GS->GetDeductionStep();
+	if (Step == 0)
+	{
+		// Deduction 1: 4-Species Witness Contradiction
+		if (ChoiceIndex == 2)
+		{
+			GS->SetDeductionProgress(
+				1,
+				TEXT("[VAUBAN] Correct! All 4 species spoke the truth: Celeste's Emergency Translator broadcast simultaneously. Now expose the -84kg culprit!"),
+				false);
+		}
+		else if (ChoiceIndex == 1)
+		{
+			GS->SetDeductionProgress(
+				0,
+				TEXT("[VAUBAN] Wrong: Blaming Belari worker Tar-Sem is tabloid prejudice. Belari vocal cords cannot emit Orpin hull vibrations or Machine-Monk wave codes."),
+				true);
+		}
+		else
+		{
+			GS->SetDeductionProgress(
+				0,
+				TEXT("[VAUBAN] Wrong: Four species storming a tiny shuttle would not leave an exact -84 kg mass delta. Re-examine EV-04 Translator Log."),
+				true);
+		}
+		return;
+	}
+
+	if (Step == 1)
+	{
+		// Deduction 2: Sealed Shuttle (-84 kg) & Final Accusation
+		if (ChoiceIndex == 1)
+		{
+			GS->SetDeductionProgress(
+				2,
+				TEXT("[KYLE REN] ...You found the 84kg log and the 45cm hatch? Then this Heavy Exoskeleton will clear my escape route!"),
+				false);
+			GS->SetMorgueMissionPhase(EProtoMorgueMissionPhase::BossConfrontation);
+
+			// Immediately trigger the integrated 3D Boss Encounter Cutscene & Combat!
+			for (TActorIterator<AProtoBossCharacter> It(World); It; ++It)
+			{
+				if (IsValid(*It) && !(*It)->IsDead())
+				{
+					(*It)->TriggerMorgueBossConfrontation();
+					break;
+				}
+			}
+		}
+		else if (ChoiceIndex == 2)
+		{
+			GS->SetDeductionProgress(
+				1,
+				TEXT("[BAD BRANCH: PREJUDICE TRAP] Belari joints cannot wear human work exoskeletons (EV-02)! Re-check EV-01/EV-03/EV-05 and accuse the true culprit."),
+				true);
+		}
+		else
+		{
+			GS->SetDeductionProgress(
+				1,
+				TEXT("[BAD BRANCH: ESCAPED -84KG] Motive alone will not hold Kyle Ren! Confront him with the -84kg mass log, 45cm hatch fibers, and star chart memo."),
+				true);
+		}
+	}
+}
+
+void AProtoPlayerController::SetCaseNotebookOpen(bool bOpen)
+{
+	bCaseNotebookOpen = bOpen;
+}
+
+void AProtoPlayerController::HandleInteractCluePressed()
+{
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
+	if (const UWorld* World = GetWorld())
+	{
+		if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+		{
+			if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::DeductionConfrontation)
+			{
+				// Once 5/5 clues are secured, pressing E also opens the Deduction panel smoothly
+				if (!bCaseNotebookOpen)
+				{
+					HandleToggleCaseNotebookPressed();
+					return;
+				}
+			}
+		}
+	}
+	ServerInteractNearestClue();
+}
+
+void AProtoPlayerController::HandleToggleCaseNotebookPressed()
+{
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
+	bCaseNotebookOpen = !bCaseNotebookOpen;
+	OnToggleCaseNotebookDelegate.Broadcast();
+}
+
+void AProtoPlayerController::HandleDeductionChoice1()
+{
+	if (bCaseNotebookOpen && !IsCutsceneInputLocked())
+	{
+		ServerSubmitMorgueDeduction(1);
+		if (const UWorld* World = GetWorld())
+		{
+			if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+			{
+				if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::BossConfrontation)
+				{
+					bCaseNotebookOpen = false;
+				}
+			}
+		}
+	}
+}
+
+void AProtoPlayerController::HandleDeductionChoice2()
+{
+	if (bCaseNotebookOpen && !IsCutsceneInputLocked())
+	{
+		ServerSubmitMorgueDeduction(2);
+	}
+}
+
+void AProtoPlayerController::HandleDeductionChoice3()
+{
+	if (bCaseNotebookOpen && !IsCutsceneInputLocked())
+	{
+		ServerSubmitMorgueDeduction(3);
 	}
 }
 

@@ -60,6 +60,8 @@ private:
 	void DrawPlayerStatusHUD();
 	void DrawDeathRecapOverlay();
 	void DrawCutsceneOverlay(float ElapsedSec, const FString& Title, const FString& Subtitle, bool bCanSkip);
+	void DrawMorgueInvestigationHUD();
+	void DrawMorgueCaseNotebookOverlay();
 	void ExportReadOnlyBotStateIfEnabled();
 
 	TSharedPtr<SProtoTelemetryOverlay> TelemetryWidget;

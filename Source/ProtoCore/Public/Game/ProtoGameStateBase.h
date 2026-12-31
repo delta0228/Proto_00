@@ -7,6 +7,20 @@
 #include "ProtoGameStateBase.generated.h"
 
 /**
+ * Story Mission Phase for the integrated Morgue Route ("모르그 항로의 살인사건") Clamp-07 3D scenario.
+ * Non-Morgue maps (L_Phase1_Greybox, L_Phase3_HangarSector) stay in None for full backward compatibility.
+ */
+UENUM(BlueprintType)
+enum class EProtoMorgueMissionPhase : uint8
+{
+	None = 0,
+	InvestigateClamp07,
+	DeductionConfrontation,
+	BossConfrontation,
+	MissionCleared
+};
+
+/**
  * Replicated Listen Server session state holding shared telemetry counters.
  */
 UCLASS()
@@ -41,6 +55,71 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Cinematics")
 	const FString& GetActiveCutsceneSubtitle() const { return ActiveCutsceneSubtitle; }
 
+	// ---- Morgue Route Integrated 3D Investigation & Deduction State ----
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	void InitializeMorgueMission(int32 InTotalRequiredClues = 5);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	void SetMorgueMissionPhase(EProtoMorgueMissionPhase NewPhase);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	EProtoMorgueMissionPhase GetMorgueMissionPhase() const { return MorgueMissionPhase; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	bool IsMorgueMissionActive() const { return MorgueMissionPhase != EProtoMorgueMissionPhase::None; }
+
+	/** True while player is exploring Clamp-07 clues or solving the deduction panel (holds Boss/AI in standby). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	bool IsMorgueInvestigationHoldActive() const
+	{
+		return MorgueMissionPhase == EProtoMorgueMissionPhase::InvestigateClamp07
+			|| MorgueMissionPhase == EProtoMorgueMissionPhase::DeductionConfrontation;
+	}
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	void RecordClueCollected(
+		int32 ClueIndex,
+		const FString& Code,
+		const FString& Title,
+		const FString& Summary,
+		const FString& VaubanNote);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	bool IsClueCollected(int32 ClueIndex) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	int32 GetCollectedClueCount() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	int32 GetTotalRequiredClues() const { return TotalRequiredClues; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	void SetDeductionProgress(int32 NewStep, const FString& Feedback, bool bIsError);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	int32 GetDeductionStep() const { return DeductionStep; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	const FString& GetLastDeductionFeedback() const { return LastDeductionFeedback; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	bool WasLastDeductionError() const { return bLastDeductionWasError; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	const FString& GetLastInspectedClueCode() const { return LastInspectedClueCode; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	const FString& GetLastInspectedClueTitle() const { return LastInspectedClueTitle; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	const FString& GetLastInspectedClueSummary() const { return LastInspectedClueSummary; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	const FString& GetLastInspectedVaubanNote() const { return LastInspectedVaubanNote; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	float GetSecondsSinceLastClueInspect() const;
+
 protected:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Session")
 	int32 ActiveEnemyCount = 0;
@@ -56,6 +135,39 @@ protected:
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Cinematics")
 	FString ActiveCutsceneSubtitle;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	EProtoMorgueMissionPhase MorgueMissionPhase = EProtoMorgueMissionPhase::None;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	int32 CollectedClueMask = 0;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	int32 TotalRequiredClues = 5;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	int32 DeductionStep = 0;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	FString LastDeductionFeedback;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	bool bLastDeductionWasError = false;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	FString LastInspectedClueCode;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	FString LastInspectedClueTitle;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	FString LastInspectedClueSummary;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	FString LastInspectedVaubanNote;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
+	float LastClueInspectServerTime = -999.0f;
 
 private:
 	UPROPERTY(Transient)

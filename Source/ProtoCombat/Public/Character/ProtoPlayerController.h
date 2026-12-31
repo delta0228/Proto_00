@@ -15,6 +15,7 @@ class ULevelSequence;
 struct FInputActionValue;
 
 DECLARE_MULTICAST_DELEGATE(FOnProtoToggleTelemetry);
+DECLARE_MULTICAST_DELEGATE(FOnProtoToggleCaseNotebook);
 
 /**
  * PlayerController (ARCHITECTURE.md Section 2).
@@ -65,10 +66,25 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerRequestSkipBossCutscene();
 
+	/** Reliable client->server Morgue Route 3D clue investigation (E key). */
+	UFUNCTION(Server, Reliable)
+	void ServerInteractNearestClue();
+
+	/** Reliable client->server Morgue Route 2-stage deduction submission ([1]/[2]/[3] in Case Notebook). */
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitMorgueDeduction(int32 ChoiceIndex);
+
 	UFUNCTION(BlueprintCallable, Category = "Proto|Cinematics")
 	bool IsCutsceneInputLocked() const;
 
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	bool IsCaseNotebookOpen() const { return bCaseNotebookOpen; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
+	void SetCaseNotebookOpen(bool bOpen);
+
 	FOnProtoToggleTelemetry OnToggleTelemetryDelegate;
+	FOnProtoToggleCaseNotebook OnToggleCaseNotebookDelegate;
 
 	/** Console helpers for quick Phase 1 2-player Listen Server testing (P1-01). */
 	UFUNCTION(Exec)
@@ -100,11 +116,17 @@ private:
 	void HandlePrimaryAttackStarted();
 	void HandleSecondaryAttackStarted();
 	void HandleSkipCutscenePressed();
+	void HandleInteractCluePressed();
+	void HandleToggleCaseNotebookPressed();
+	void HandleDeductionChoice1();
+	void HandleDeductionChoice2();
+	void HandleDeductionChoice3();
 	void HandleToggleTelemetry();
 	void UpdateCharacterAimRotation(float DeltaTime);
 
 	bool bDodgeSprintHeld = false;
 	bool bSprintActivatedDuringHold = false;
+	bool bCaseNotebookOpen = false;
 	double DodgeSprintPressTimeSec = 0.0;
 
 	// Server-side authoritative aim state + client RPC throttle

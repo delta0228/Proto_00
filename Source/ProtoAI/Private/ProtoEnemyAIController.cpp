@@ -88,10 +88,10 @@ void AProtoEnemyAIController::Tick(float DeltaTime)
 		return;
 	}
 
-	// Freeze all enemy AI movement & token requests during Boss Encounter Cutscene
+	// Freeze all enemy AI movement & token requests during Boss Encounter Cutscene OR Morgue Investigation Hold
 	if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
 	{
-		if (GS->IsBossIntroCutsceneActive())
+		if (GS->IsBossIntroCutsceneActive() || GS->IsMorgueInvestigationHoldActive())
 		{
 			CurrentState = EProtoEnemyAIState::Idle;
 			StopMovement();
