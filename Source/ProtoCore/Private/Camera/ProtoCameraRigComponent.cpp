@@ -100,6 +100,7 @@ void UProtoCameraRigComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	UpdateAspectRatioConstraint();
+	UpdateDialogueCameraBlend(DeltaTime);
 
 	if (const AActor* OwnerActor = GetOwner())
 	{
@@ -223,4 +224,81 @@ void UProtoCameraRigComponent::ClearAllOccludedWalls()
 		}
 	}
 	CurrentlyOccludedWalls.Empty();
+}
+
+void UProtoCameraRigComponent::SetDialogueCameraFocus(
+	bool bActive,
+	const FVector& FocusWorldPos,
+	float TargetArmCm,
+	float TargetPitchDeg,
+	float TargetYawDeg)
+{
+	if (bActive)
+	{
+		bDialogueCameraActive = true;
+		bDialogueCameraReturning = false;
+		DialogueFocusWorldPos = FocusWorldPos;
+		DialogueTargetArmCm = FMath::Clamp(TargetArmCm, 520.0f, 1800.0f);
+		DialogueTargetPitchDeg = FMath::Clamp(TargetPitchDeg, -52.0f, -12.0f);
+		DialogueTargetYawDeg = TargetYawDeg;
+	}
+	else if (bDialogueCameraActive)
+	{
+		bDialogueCameraActive = false;
+		bDialogueCameraReturning = true;
+	}
+}
+
+void UProtoCameraRigComponent::ForceRestoreADRCameraImmediate()
+{
+	bDialogueCameraActive = false;
+	bDialogueCameraReturning = false;
+	if (SpringArm)
+	{
+		SpringArm->SetWorldRotation(FRotator(ProtoADR::CameraPitchDeg, ProtoADR::CameraYawDeg, 0.0f));
+		SpringArm->TargetArmLength = ProtoADR::CameraArmLengthCm;
+		SpringArm->TargetOffset = ProtoADR::CameraTargetOffsetCm;
+	}
+}
+
+void UProtoCameraRigComponent::UpdateDialogueCameraBlend(float DeltaTime)
+{
+	if (!SpringArm || (!bDialogueCameraActive && !bDialogueCameraReturning))
+	{
+		return;
+	}
+
+	const float BlendSpeed = 6.5f;
+	if (bDialogueCameraActive)
+	{
+		const AActor* OwnerActor = GetOwner();
+		FVector DesiredOffset = ProtoADR::CameraTargetOffsetCm;
+		if (OwnerActor)
+		{
+			// Shift framing toward midpoint between Player and NPC, elevated cleanly above bottom dialogue box
+			FVector DeltaToMid = DialogueFocusWorldPos - OwnerActor->GetActorLocation();
+			DeltaToMid = DeltaToMid.GetClampedToMaxSize(260.0);
+			DesiredOffset = FVector(DeltaToMid.X, DeltaToMid.Y, 32.0);
+		}
+
+		const FRotator DesiredRot(DialogueTargetPitchDeg, DialogueTargetYawDeg, 0.0f);
+		SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, DialogueTargetArmCm, DeltaTime, BlendSpeed);
+		SpringArm->SetWorldRotation(FMath::RInterpTo(SpringArm->GetComponentRotation(), DesiredRot, DeltaTime, BlendSpeed));
+		SpringArm->TargetOffset = FMath::VInterpTo(SpringArm->TargetOffset, DesiredOffset, DeltaTime, BlendSpeed);
+		return;
+	}
+
+	// Returning smoothly to exact ADR isometric camera locks
+	const FRotator DefaultRot(ProtoADR::CameraPitchDeg, ProtoADR::CameraYawDeg, 0.0f);
+	SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, ProtoADR::CameraArmLengthCm, DeltaTime, BlendSpeed);
+	SpringArm->SetWorldRotation(FMath::RInterpTo(SpringArm->GetComponentRotation(), DefaultRot, DeltaTime, BlendSpeed));
+	SpringArm->TargetOffset = FMath::VInterpTo(SpringArm->TargetOffset, ProtoADR::CameraTargetOffsetCm, DeltaTime, BlendSpeed);
+
+	const bool bArmSettled = FMath::Abs(SpringArm->TargetArmLength - ProtoADR::CameraArmLengthCm) < 1.5f;
+	const bool bRotSettled = SpringArm->GetComponentRotation().Equals(DefaultRot, 0.15f);
+	const bool bOffsetSettled = SpringArm->TargetOffset.Equals(ProtoADR::CameraTargetOffsetCm, 1.0f);
+	if (bArmSettled && bRotSettled && bOffsetSettled)
+	{
+		ForceRestoreADRCameraImmediate();
+	}
 }

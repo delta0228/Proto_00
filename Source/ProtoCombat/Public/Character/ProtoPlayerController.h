@@ -6,12 +6,14 @@
 #include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "ProtoCoreTypes.h"
+#include "Story/ProtoStoryTypes.h"
 #include "Targeting/ProtoAimTargetingComponent.h"
 #include "ProtoPlayerController.generated.h"
 
 class UInputMappingContext;
 class UInputAction;
 class ULevelSequence;
+class AProtoStoryNPC;
 struct FInputActionValue;
 
 DECLARE_MULTICAST_DELEGATE(FOnProtoToggleTelemetry);
@@ -74,6 +76,53 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerSubmitMorgueDeduction(int32 ChoiceIndex);
 
+	/** Reliable client->server RPG Story Flag grant (witness interviews, stance, evidence rebuttals). */
+	UFUNCTION(Server, Reliable)
+	void ServerAddStoryFlag(FName FlagName);
+
+	/** Reliable client->server trigger to launch Kyle Ren's Boss Confrontation from RPG dialogue. */
+	UFUNCTION(Server, Reliable)
+	void ServerStartMorgueBossFromDialogue();
+
+	/** Opens interactive RPG dialogue mode with a 3D Story NPC (focuses camera & locks combat). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	bool StartDialogueWithNpc(AProtoStoryNPC* TargetNpc);
+
+	/** Advances typewriter reveal or linear dialogue node ([SPACE]/[E]/[LMB]). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void AdvanceOrCompleteDialogue();
+
+	/** Selects an interactive RPG dialogue choice (0-based index, keys [1]..[4]). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	bool SelectDialogueChoice(int32 ChoiceIndexZeroBased);
+
+	/** Exits RPG dialogue mode and smoothly restores the ADR isometric camera. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void EndDialogue();
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	bool IsDialogueActive() const { return bDialogueActive; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	const FProtoDialogueNode& GetCurrentDialogueNode() const { return CurrentDialogueNode; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	AProtoStoryNPC* GetActiveDialogueNpc() const { return ActiveDialogueNpc.Get(); }
+
+	/** Returns the portion of LineText currently revealed by the RPG typewriter effect. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	FString GetTypewriterRevealedLine() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	bool IsDialogueTypewriterFinished() const;
+
+	/** Evaluates whether a dialogue choice is unlocked by collected clues and story flags. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	bool IsDialogueChoiceUnlocked(const FProtoDialogueChoice& Choice, FString& OutLockReason) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	FString GetActiveLockedChoiceFeedback() const;
+
 	UFUNCTION(BlueprintCallable, Category = "Proto|Cinematics")
 	bool IsCutsceneInputLocked() const;
 
@@ -121,13 +170,25 @@ private:
 	void HandleDeductionChoice1();
 	void HandleDeductionChoice2();
 	void HandleDeductionChoice3();
+	void HandleDialogueChoice4();
 	void HandleToggleTelemetry();
+	void EnterDialogueNode(FName NodeId);
+	void UpdateDialogueCameraForCurrentNode();
 	void UpdateCharacterAimRotation(float DeltaTime);
 
 	bool bDodgeSprintHeld = false;
 	bool bSprintActivatedDuringHold = false;
 	bool bCaseNotebookOpen = false;
 	double DodgeSprintPressTimeSec = 0.0;
+
+	// RPG Interactive Dialogue State
+	bool bDialogueActive = false;
+	TWeakObjectPtr<AProtoStoryNPC> ActiveDialogueNpc;
+	FProtoDialogueNode CurrentDialogueNode;
+	double DialogueNodeStartTimeSec = 0.0;
+	bool bDialogueTypewriterForcedComplete = false;
+	FString DialogueLockedFeedback;
+	double DialogueLockedFeedbackExpireSec = -1.0;
 
 	// Server-side authoritative aim state + client RPC throttle
 	FVector ServerAuthoritativeAimDir = FVector::ForwardVector;

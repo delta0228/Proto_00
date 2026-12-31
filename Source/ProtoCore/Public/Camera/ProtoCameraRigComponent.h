@@ -42,6 +42,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Camera")
 	bool IsUltrawideLetterboxActive() const { return bLetterboxActive; }
 
+	/** Smoothly blends camera into RPG two-shot dialogue framing and restores exact ADR locks on exit. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Camera|Story")
+	void SetDialogueCameraFocus(
+		bool bActive,
+		const FVector& FocusWorldPos = FVector::ZeroVector,
+		float TargetArmCm = 880.0f,
+		float TargetPitchDeg = -24.0f,
+		float TargetYawDeg = 45.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Camera|Story")
+	bool IsDialogueCameraActive() const { return bDialogueCameraActive; }
+
+	/** Immediately restores exact ADR isometric camera parameters (used before Sequencer handoff). */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Camera|Story")
+	void ForceRestoreADRCameraImmediate();
+
 	/** Material Parameter Collection asset (/Game/Materials/Occlusion/MPC_Occlusion). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Occlusion")
 	TSoftObjectPtr<UMaterialParameterCollection> OcclusionMPC;
@@ -57,6 +73,7 @@ private:
 	void RunOcclusionTrace();
 	void UpdateOcclusionMPC(const FVector& PlayerPos, const FVector& CameraPos);
 	void ClearAllOccludedWalls();
+	void UpdateDialogueCameraBlend(float DeltaTime);
 
 	UPROPERTY(Transient)
 	TObjectPtr<USpringArmComponent> SpringArm;
@@ -73,4 +90,12 @@ private:
 	TSet<TWeakObjectPtr<AActor>> CurrentlyOccludedWalls;
 
 	bool bLetterboxActive = false;
+
+	// Reversible RPG Dialogue Camera Focus state
+	bool bDialogueCameraActive = false;
+	bool bDialogueCameraReturning = false;
+	FVector DialogueFocusWorldPos = FVector::ZeroVector;
+	float DialogueTargetArmCm = 880.0f;
+	float DialogueTargetPitchDeg = -24.0f;
+	float DialogueTargetYawDeg = 45.0f;
 };

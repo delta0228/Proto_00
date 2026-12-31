@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Boss/ProtoBossCharacter.h"
+#include "Camera/ProtoCameraRigComponent.h"
 #include "Character/ProtoEnemyCharacter.h"
 #include "Character/ProtoPlayerCharacter.h"
 #include "Character/ProtoPlayerController.h"
@@ -19,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "LevelSequence.h"
 #include "ProtoGameplayTags.h"
+#include "Story/ProtoStoryNPC.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -453,6 +455,97 @@ bool FProtoMorgueIntegratedMissionFlowTest::RunTest(const FString& Parameters)
 		// 7. Defeating Boss Kyle Ren completes the mission cleanly
 		Boss->HandleServerDeath();
 		TestEqual(TEXT("Defeating Boss transitions to MissionCleared"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::MissionCleared);
+	}
+
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoRPGStoryDialogueFlowTest,
+	"Proto_00.Story.RPGDialogueAndBranchingFlow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoRPGStoryDialogueFlowTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	TestNotNull(TEXT("Created test world for RPG story dialogue flow"), TestWorld);
+	if (!TestWorld)
+	{
+		return false;
+	}
+
+	FWorldContext& WorldContext = GEngine->CreateNewWorldContext(EWorldType::Game);
+	WorldContext.SetCurrentWorld(TestWorld);
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	AProtoGameStateBase* GS = TestWorld->SpawnActor<AProtoGameStateBase>();
+	TestWorld->SetGameState(GS);
+	AProtoBossCharacter* Boss = TestWorld->SpawnActor<AProtoBossCharacter>(FVector(700.0, 0.0, 225.0), FRotator::ZeroRotator);
+	AProtoPlayerCharacter* Player = TestWorld->SpawnActor<AProtoPlayerCharacter>(FVector(0.0, 0.0, 90.0), FRotator::ZeroRotator);
+	AProtoPlayerController* PC = TestWorld->SpawnActor<AProtoPlayerController>();
+	AProtoStoryNPC* Marcel = TestWorld->SpawnActor<AProtoStoryNPC>(FVector(160.0, 0.0, 0.0), FRotator::ZeroRotator);
+	AProtoStoryNPC* Kyle = TestWorld->SpawnActor<AProtoStoryNPC>(FVector(240.0, 0.0, 0.0), FRotator::ZeroRotator);
+
+	if (GS && Boss && Player && PC && Marcel && Kyle)
+	{
+		Marcel->ConfigureForNpcProfile(FName(TEXT("MARCEL")), EProtoNpcArchetype::HumanOfficer);
+		Kyle->ConfigureForNpcProfile(FName(TEXT("KYLE")), EProtoNpcArchetype::KyleSuspect);
+		Boss->bEnableEncounterCutscene = false;
+
+		Boss->DispatchBeginPlay();
+		Player->DispatchBeginPlay();
+		PC->DispatchBeginPlay();
+		Marcel->DispatchBeginPlay();
+		Kyle->DispatchBeginPlay();
+		PC->Possess(Player);
+
+		// 1. Entering RPG dialogue with Marcel activates dialogue state, grants witness flag, and focuses dialogue camera
+		TestTrue(TEXT("StartDialogueWithNpc succeeds for Marcel"), PC->StartDialogueWithNpc(Marcel));
+		TestTrue(TEXT("Controller enters RPG Dialogue mode"), PC->IsDialogueActive());
+		TestTrue(TEXT("Witness interview flag granted"), GS->HasStoryFlag(FName(TEXT("Flag.Interviewed.Marcel"))));
+		if (UProtoCameraRigComponent* CamRig = Player->GetCameraRigComponent())
+		{
+			TestTrue(TEXT("Dialogue camera focus active"), CamRig->IsDialogueCameraActive());
+		}
+
+		// 2. Choice [2] (index 1) requires EV-04 (clue index 3) -> MUST be locked before EV-04 is found!
+		TestFalse(TEXT("Evidence choice locked before EV-04 collected"), PC->SelectDialogueChoice(1));
+		TestFalse(TEXT("Rebuttal flag not granted while locked"), GS->HasStoryFlag(FName(TEXT("Flag.Rebutted.Marcel"))));
+
+		// 3. Collect EV-04 -> Choice [2] unlocks and triggers Marcel's rebuttal!
+		GS->RecordClueCollected(3, TEXT("EV-04"), TEXT("Emergency Translator Log"), TEXT("4-species broadcast"), TEXT("Celeste's warning"));
+		TestTrue(TEXT("Evidence choice unlocks once EV-04 is collected"), PC->SelectDialogueChoice(1));
+		TestTrue(TEXT("Rebuttal flag granted on evidence presentation"), GS->HasStoryFlag(FName(TEXT("Flag.Rebutted.Marcel"))));
+		TestEqual(TEXT("Jumped to MARCEL_REBUTTAL node"), PC->GetCurrentDialogueNode().NodeId, FName(TEXT("MARCEL_REBUTTAL")));
+
+		// 4. Ending dialogue restores camera focus cleanly
+		PC->EndDialogue();
+		TestFalse(TEXT("Dialogue exited cleanly"), PC->IsDialogueActive());
+		if (UProtoCameraRigComponent* CamRig = Player->GetCameraRigComponent())
+		{
+			TestFalse(TEXT("Dialogue camera focus deactivated on exit"), CamRig->IsDialogueCameraActive());
+		}
+
+		// 5. Collect remaining clues (0, 1, 2, 4) -> Phase advances to DeductionConfrontation -> Kyle switches to Climax Confrontation!
+		GS->RecordClueCollected(0, TEXT("EV-01"), TEXT("Mass Log -84kg"), TEXT("Delta -84kg"), TEXT("Human + rig"));
+		GS->RecordClueCollected(1, TEXT("EV-02"), TEXT("Ceiling Mag-Boot"), TEXT("Coolant"), TEXT("Not Belari"));
+		GS->RecordClueCollected(2, TEXT("EV-03"), TEXT("45cm Hatch"), TEXT("Fibers"), TEXT("Salvage exit"));
+		GS->RecordClueCollected(4, TEXT("EV-05"), TEXT("Star Chart Memo"), TEXT("Do not tell Kyle"), TEXT("Motive"));
+		TestEqual(TEXT("Phase reached DeductionConfrontation"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::DeductionConfrontation);
+		TestEqual(TEXT("Story Act reached Act 3"), GS->GetStoryActIndex(), 3);
+
+		// 6. Walk through Kyle Ren's branching RPG Climax Confrontation -> seamlessly launches BossConfrontation!
+		TestTrue(TEXT("Kyle Confrontation dialogue starts"), PC->StartDialogueWithNpc(Kyle));
+		TestEqual(TEXT("Kyle enters KYLE_CONFRONT_1"), PC->GetCurrentDialogueNode().NodeId, FName(TEXT("KYLE_CONFRONT_1")));
+		TestTrue(TEXT("Present EV-04 at Confront 1"), PC->SelectDialogueChoice(0));
+		TestEqual(TEXT("Kyle advances to KYLE_CONFRONT_2"), PC->GetCurrentDialogueNode().NodeId, FName(TEXT("KYLE_CONFRONT_2")));
+		TestTrue(TEXT("Final Accusation at Confront 2"), PC->SelectDialogueChoice(0));
+		TestEqual(TEXT("Kyle reaches KYLE_CONFESSION"), PC->GetCurrentDialogueNode().NodeId, FName(TEXT("KYLE_CONFESSION")));
+		TestTrue(TEXT("Engage Boss choice exits dialogue and triggers BossConfrontation"), PC->SelectDialogueChoice(0));
+		TestFalse(TEXT("Dialogue closed for boss fight"), PC->IsDialogueActive());
+		TestEqual(TEXT("Mission phase transitioned to BossConfrontation"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::BossConfrontation);
+		TestEqual(TEXT("Story Act reached Act 4"), GS->GetStoryActIndex(), 4);
 	}
 
 	TestWorld->DestroyWorld(false);

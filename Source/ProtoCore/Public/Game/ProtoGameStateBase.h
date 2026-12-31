@@ -120,6 +120,46 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Morgue")
 	float GetSecondsSinceLastClueInspect() const;
 
+	// ---- RPG Interactive Story State (Replicated Acts, Flags, Chapter Banners, Radio Comms) ----
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void AddStoryFlag(FName FlagName);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	bool HasStoryFlag(FName FlagName) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	int32 GetInterviewedWitnessCount() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	int32 GetStoryActIndex() const { return StoryActIndex; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	FString GetStoryDispositionLabel() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void TriggerStoryChapterBanner(const FString& Title, const FString& Subtitle);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	const FString& GetActiveChapterBannerTitle() const { return ActiveChapterBannerTitle; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	const FString& GetActiveChapterBannerSubtitle() const { return ActiveChapterBannerSubtitle; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	float GetSecondsSinceChapterBanner() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	void TriggerRadioComms(const FString& Speaker, const FString& Line);
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	const FString& GetActiveCommsSpeaker() const { return ActiveCommsSpeaker; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	const FString& GetActiveCommsLine() const { return ActiveCommsLine; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Story")
+	float GetSecondsSinceRadioComms() const;
+
 protected:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Session")
 	int32 ActiveEnemyCount = 0;
@@ -168,6 +208,30 @@ protected:
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Morgue")
 	float LastClueInspectServerTime = -999.0f;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	TArray<FName> StoryFlags;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	int32 StoryActIndex = 1;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	FString ActiveChapterBannerTitle;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	FString ActiveChapterBannerSubtitle;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	float ChapterBannerServerTime = -999.0f;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	FString ActiveCommsSpeaker;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	FString ActiveCommsLine;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Proto|Story")
+	float CommsServerTime = -999.0f;
 
 private:
 	UPROPERTY(Transient)

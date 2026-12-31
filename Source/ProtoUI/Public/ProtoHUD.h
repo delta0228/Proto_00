@@ -61,6 +61,12 @@ private:
 	void DrawDeathRecapOverlay();
 	void DrawCutsceneOverlay(float ElapsedSec, const FString& Title, const FString& Subtitle, bool bCanSkip);
 	void DrawMorgueInvestigationHUD();
+	void DrawStoryNpcMarkersAndBarks();
+	void DrawRPGDialogueOverlay();
+	void DrawStoryChapterBanner();
+	void DrawRadioCommsStrip();
+	void DrawTacticalPortraitEmblem(float X, float Y, float W, float H, const FString& PortraitCode, const FLinearColor& Accent, bool bIsSpeaking);
+	void DrawWrappedCanvasText(const FString& Text, const FLinearColor& Color, float StartX, float StartY, float MaxWidthPx, float LineHeightPx, float Scale = 1.0f);
 	void DrawMorgueCaseNotebookOverlay();
 	void ExportReadOnlyBotStateIfEnabled();
 

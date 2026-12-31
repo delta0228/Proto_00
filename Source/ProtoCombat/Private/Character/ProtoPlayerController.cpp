@@ -2,6 +2,7 @@
 
 #include "Character/ProtoPlayerController.h"
 #include "Boss/ProtoBossCharacter.h"
+#include "Camera/ProtoCameraRigComponent.h"
 #include "Character/ProtoPlayerCharacter.h"
 #include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Engine/LocalPlayer.h"
@@ -16,6 +17,7 @@
 #include "LevelSequence.h"
 #include "Movement/ProtoCharacterMovementComponent.h"
 #include "ProtoGameplayTags.h"
+#include "Story/ProtoStoryNPC.h"
 
 AProtoPlayerController::AProtoPlayerController()
 {
@@ -84,6 +86,8 @@ void AProtoPlayerController::SetupInputComponent()
 		InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice1);
 		InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice2);
 		InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AProtoPlayerController::HandleDeductionChoice3);
+		InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AProtoPlayerController::HandleDialogueChoice4);
+		InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AProtoPlayerController::AdvanceOrCompleteDialogue);
 		if (!PrimaryAttackAction)
 		{
 			InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AProtoPlayerController::HandlePrimaryAttackStarted);
@@ -102,6 +106,17 @@ void AProtoPlayerController::PlayerTick(float DeltaTime)
 	}
 
 	if (IsCutsceneInputLocked())
+	{
+		bDodgeSprintHeld = false;
+		bSprintActivatedDuringHold = false;
+		if (bDialogueActive)
+		{
+			EndDialogue();
+		}
+		return;
+	}
+
+	if (bDialogueActive)
 	{
 		bDodgeSprintHeld = false;
 		bSprintActivatedDuringHold = false;
@@ -364,6 +379,342 @@ void AProtoPlayerController::ServerSubmitMorgueDeduction_Implementation(int32 Ch
 	}
 }
 
+void AProtoPlayerController::ServerAddStoryFlag_Implementation(FName FlagName)
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+		{
+			GS->AddStoryFlag(FlagName);
+		}
+	}
+}
+
+void AProtoPlayerController::ServerStartMorgueBossFromDialogue_Implementation()
+{
+	UWorld* World = GetWorld();
+	AProtoGameStateBase* GS = World ? World->GetGameState<AProtoGameStateBase>() : nullptr;
+	if (!GS || !GS->IsMorgueMissionActive())
+	{
+		return;
+	}
+	if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::BossConfrontation
+		|| GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::MissionCleared)
+	{
+		return;
+	}
+
+	GS->SetDeductionProgress(
+		2,
+		TEXT("[KYLE REN] Minus 84 kg and the 45cm hatch... Fine! Let this Heavy Exoskeleton settle it!"),
+		false);
+	GS->SetMorgueMissionPhase(EProtoMorgueMissionPhase::BossConfrontation);
+
+	for (TActorIterator<AProtoBossCharacter> It(World); It; ++It)
+	{
+		if (IsValid(*It) && !(*It)->IsDead())
+		{
+			(*It)->TriggerMorgueBossConfrontation();
+			break;
+		}
+	}
+}
+
+bool AProtoPlayerController::StartDialogueWithNpc(AProtoStoryNPC* TargetNpc)
+{
+	if (!IsValid(TargetNpc) || IsCutsceneInputLocked())
+	{
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	const AProtoGameStateBase* GS = World ? World->GetGameState<AProtoGameStateBase>() : nullptr;
+	const FName EntryNodeId = TargetNpc->ResolveEntryNodeId(GS);
+	if (EntryNodeId.IsNone())
+	{
+		return false;
+	}
+
+	bCaseNotebookOpen = false;
+	bDialogueActive = true;
+	ActiveDialogueNpc = TargetNpc;
+	DialogueLockedFeedback.Reset();
+
+	// Turn player and NPC to face each other like a classic RPG conversation
+	if (APawn* ControlledPawn = GetPawn())
+	{
+		const FVector ToNpc = (TargetNpc->GetActorLocation() - ControlledPawn->GetActorLocation()).GetSafeNormal2D();
+		if (!ToNpc.IsNearlyZero())
+		{
+			ControlledPawn->SetActorRotation(FRotator(0.0, ToNpc.Rotation().Yaw, 0.0));
+			TargetNpc->SetActorRotation(FRotator(0.0, (-ToNpc).Rotation().Yaw, 0.0));
+		}
+	}
+
+	EnterDialogueNode(EntryNodeId);
+	return bDialogueActive;
+}
+
+void AProtoPlayerController::EnterDialogueNode(FName NodeId)
+{
+	AProtoStoryNPC* Npc = ActiveDialogueNpc.Get();
+	if (!IsValid(Npc) || NodeId.IsNone())
+	{
+		EndDialogue();
+		return;
+	}
+
+	FProtoDialogueNode NextNode;
+	if (!Npc->FindDialogueNode(NodeId, NextNode))
+	{
+		EndDialogue();
+		return;
+	}
+
+	CurrentDialogueNode = NextNode;
+	DialogueNodeStartTimeSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	bDialogueTypewriterForcedComplete = false;
+	DialogueLockedFeedback.Reset();
+
+	if (!CurrentDialogueNode.GrantStoryFlagOnEnter.IsNone())
+	{
+		if (HasAuthority())
+		{
+			ServerAddStoryFlag_Implementation(CurrentDialogueNode.GrantStoryFlagOnEnter);
+		}
+		else
+		{
+			ServerAddStoryFlag(CurrentDialogueNode.GrantStoryFlagOnEnter);
+		}
+	}
+
+	if (!CurrentDialogueNode.TriggerBannerTitle.IsEmpty() && HasAuthority())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+			{
+				GS->TriggerStoryChapterBanner(CurrentDialogueNode.TriggerBannerTitle, CurrentDialogueNode.TriggerBannerSubtitle);
+			}
+		}
+	}
+
+	UpdateDialogueCameraForCurrentNode();
+}
+
+void AProtoPlayerController::UpdateDialogueCameraForCurrentNode()
+{
+	AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn());
+	UProtoCameraRigComponent* CamRig = ProtoChar ? ProtoChar->GetCameraRigComponent() : nullptr;
+	AProtoStoryNPC* Npc = ActiveDialogueNpc.Get();
+	if (!CamRig || !IsValid(Npc))
+	{
+		return;
+	}
+
+	const FVector Midpoint = (ProtoChar->GetActorLocation() + Npc->GetActorLocation()) * 0.5;
+	CamRig->SetDialogueCameraFocus(
+		true,
+		Midpoint,
+		CurrentDialogueNode.CameraZoomArmCm,
+		CurrentDialogueNode.CameraPitchDeg,
+		ProtoADR::CameraYawDeg);
+}
+
+void AProtoPlayerController::AdvanceOrCompleteDialogue()
+{
+	if (!bDialogueActive)
+	{
+		return;
+	}
+
+	if (!IsDialogueTypewriterFinished())
+	{
+		bDialogueTypewriterForcedComplete = true;
+		return;
+	}
+
+	// If branching choices are present, wait for [1]..[4] selection
+	if (CurrentDialogueNode.Choices.Num() > 0)
+	{
+		return;
+	}
+
+	const bool bLaunchBoss = CurrentDialogueNode.bTriggersBossOnExit;
+	const FName NextId = CurrentDialogueNode.AutoNextNodeId;
+
+	if (!NextId.IsNone())
+	{
+		EnterDialogueNode(NextId);
+		return;
+	}
+
+	EndDialogue();
+	if (bLaunchBoss)
+	{
+		if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+		{
+			if (UProtoCameraRigComponent* CamRig = ProtoChar->GetCameraRigComponent())
+			{
+				CamRig->ForceRestoreADRCameraImmediate();
+			}
+		}
+		if (HasAuthority())
+		{
+			ServerStartMorgueBossFromDialogue_Implementation();
+		}
+		else
+		{
+			ServerStartMorgueBossFromDialogue();
+		}
+	}
+}
+
+bool AProtoPlayerController::SelectDialogueChoice(int32 ChoiceIndexZeroBased)
+{
+	if (!bDialogueActive || !CurrentDialogueNode.Choices.IsValidIndex(ChoiceIndexZeroBased))
+	{
+		return false;
+	}
+
+	// First complete typewriter if still mid-sentence so player doesn't accidentally mis-click
+	if (!IsDialogueTypewriterFinished())
+	{
+		bDialogueTypewriterForcedComplete = true;
+	}
+
+	const FProtoDialogueChoice& Choice = CurrentDialogueNode.Choices[ChoiceIndexZeroBased];
+	FString LockReason;
+	if (!IsDialogueChoiceUnlocked(Choice, LockReason))
+	{
+		DialogueLockedFeedback = LockReason;
+		DialogueLockedFeedbackExpireSec = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + 3.2;
+		return false;
+	}
+
+	if (!Choice.GrantStoryFlag.IsNone())
+	{
+		if (HasAuthority())
+		{
+			ServerAddStoryFlag_Implementation(Choice.GrantStoryFlag);
+		}
+		else
+		{
+			ServerAddStoryFlag(Choice.GrantStoryFlag);
+		}
+	}
+
+	const bool bLaunchBoss = Choice.bTriggersBossConfrontation || CurrentDialogueNode.bTriggersBossOnExit;
+	const FName NextId = Choice.NextNodeId;
+
+	if (!NextId.IsNone())
+	{
+		EnterDialogueNode(NextId);
+		return true;
+	}
+
+	EndDialogue();
+	if (bLaunchBoss)
+	{
+		if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+		{
+			if (UProtoCameraRigComponent* CamRig = ProtoChar->GetCameraRigComponent())
+			{
+				CamRig->ForceRestoreADRCameraImmediate();
+			}
+		}
+		if (HasAuthority())
+		{
+			ServerStartMorgueBossFromDialogue_Implementation();
+		}
+		else
+		{
+			ServerStartMorgueBossFromDialogue();
+		}
+	}
+	return true;
+}
+
+void AProtoPlayerController::EndDialogue()
+{
+	bDialogueActive = false;
+	ActiveDialogueNpc = nullptr;
+	CurrentDialogueNode = FProtoDialogueNode();
+	bDialogueTypewriterForcedComplete = false;
+	DialogueLockedFeedback.Reset();
+
+	if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+	{
+		if (UProtoCameraRigComponent* CamRig = ProtoChar->GetCameraRigComponent())
+		{
+			CamRig->SetDialogueCameraFocus(false);
+		}
+	}
+}
+
+FString AProtoPlayerController::GetTypewriterRevealedLine() const
+{
+	if (!bDialogueActive)
+	{
+		return FString();
+	}
+	if (bDialogueTypewriterForcedComplete)
+	{
+		return CurrentDialogueNode.LineText;
+	}
+
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : DialogueNodeStartTimeSec;
+	const float Elapsed = FMath::Max(0.0f, static_cast<float>(Now - DialogueNodeStartTimeSec));
+	constexpr float CharsPerSec = 58.0f;
+	const int32 NumChars = FMath::Clamp(FMath::FloorToInt(Elapsed * CharsPerSec), 1, CurrentDialogueNode.LineText.Len());
+	return CurrentDialogueNode.LineText.Left(NumChars);
+}
+
+bool AProtoPlayerController::IsDialogueTypewriterFinished() const
+{
+	if (!bDialogueActive || bDialogueTypewriterForcedComplete)
+	{
+		return true;
+	}
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : DialogueNodeStartTimeSec;
+	const float Elapsed = FMath::Max(0.0f, static_cast<float>(Now - DialogueNodeStartTimeSec));
+	constexpr float CharsPerSec = 58.0f;
+	return (Elapsed * CharsPerSec) >= static_cast<float>(CurrentDialogueNode.LineText.Len());
+}
+
+bool AProtoPlayerController::IsDialogueChoiceUnlocked(const FProtoDialogueChoice& Choice, FString& OutLockReason) const
+{
+	const UWorld* World = GetWorld();
+	const AProtoGameStateBase* GS = World ? World->GetGameState<AProtoGameStateBase>() : nullptr;
+	if (Choice.RequiredClueIndex >= 0)
+	{
+		if (!GS || !GS->IsClueCollected(Choice.RequiredClueIndex))
+		{
+			OutLockReason = FString::Printf(TEXT("LOCKED — Find 3D Clue EV-0%d in Clamp-07 first"), Choice.RequiredClueIndex + 1);
+			return false;
+		}
+	}
+	if (!Choice.RequiredStoryFlag.IsNone())
+	{
+		if (!GS || !GS->HasStoryFlag(Choice.RequiredStoryFlag))
+		{
+			OutLockReason = TEXT("LOCKED — Uncover related witness testimony first");
+			return false;
+		}
+	}
+	return true;
+}
+
+FString AProtoPlayerController::GetActiveLockedChoiceFeedback() const
+{
+	if (DialogueLockedFeedback.IsEmpty())
+	{
+		return FString();
+	}
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	return (Now <= DialogueLockedFeedbackExpireSec) ? DialogueLockedFeedback : FString();
+}
+
 void AProtoPlayerController::SetCaseNotebookOpen(bool bOpen)
 {
 	bCaseNotebookOpen = bOpen;
@@ -375,27 +726,83 @@ void AProtoPlayerController::HandleInteractCluePressed()
 	{
 		return;
 	}
-	if (const UWorld* World = GetWorld())
+	if (bDialogueActive)
 	{
+		AdvanceOrCompleteDialogue();
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	APawn* ControlledPawn = GetPawn();
+	if (World && ControlledPawn)
+	{
+		const FVector MyLoc = ControlledPawn->GetActorLocation();
+
+		// Find nearest Story NPC within interaction radius
+		AProtoStoryNPC* BestNpc = nullptr;
+		float BestNpcDistSq = TNumericLimits<float>::Max();
+		for (TActorIterator<AProtoStoryNPC> It(World); It; ++It)
+		{
+			AProtoStoryNPC* Npc = *It;
+			if (!IsValid(Npc))
+			{
+				continue;
+			}
+			const float DistSq = FVector::DistSquared2D(MyLoc, Npc->GetActorLocation());
+			if (DistSq <= FMath::Square(Npc->InteractionRadiusCm) && DistSq < BestNpcDistSq)
+			{
+				BestNpcDistSq = DistSq;
+				BestNpc = Npc;
+			}
+		}
+
+		// Find nearest uncollected/collectible Clue within interaction radius
+		AProtoClueInteractable* BestClue = nullptr;
+		float BestClueDistSq = TNumericLimits<float>::Max();
+		for (TActorIterator<AProtoClueInteractable> It(World); It; ++It)
+		{
+			AProtoClueInteractable* Clue = *It;
+			if (!IsValid(Clue))
+			{
+				continue;
+			}
+			const float DistSq = FVector::DistSquared2D(MyLoc, Clue->GetActorLocation());
+			if (DistSq <= FMath::Square(Clue->InteractionRadiusCm) && DistSq < BestClueDistSq)
+			{
+				BestClueDistSq = DistSq;
+				BestClue = Clue;
+			}
+		}
+
+		// Prefer whichever 3D interactable (NPC vs Clue) is physically closer!
+		if (BestNpc && (!BestClue || BestNpcDistSq <= BestClueDistSq))
+		{
+			StartDialogueWithNpc(BestNpc);
+			return;
+		}
+		if (BestClue)
+		{
+			ServerInteractNearestClue();
+			return;
+		}
+
+		// Fallback: once 5/5 clues are secured and standing in open floor, E opens Case Notebook smoothly
 		if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
 		{
-			if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::DeductionConfrontation)
+			if (GS->GetMorgueMissionPhase() == EProtoMorgueMissionPhase::DeductionConfrontation && !bCaseNotebookOpen)
 			{
-				// Once 5/5 clues are secured, pressing E also opens the Deduction panel smoothly
-				if (!bCaseNotebookOpen)
-				{
-					HandleToggleCaseNotebookPressed();
-					return;
-				}
+				HandleToggleCaseNotebookPressed();
+				return;
 			}
 		}
 	}
+
 	ServerInteractNearestClue();
 }
 
 void AProtoPlayerController::HandleToggleCaseNotebookPressed()
 {
-	if (IsCutsceneInputLocked())
+	if (IsCutsceneInputLocked() || bDialogueActive)
 	{
 		return;
 	}
@@ -405,7 +812,16 @@ void AProtoPlayerController::HandleToggleCaseNotebookPressed()
 
 void AProtoPlayerController::HandleDeductionChoice1()
 {
-	if (bCaseNotebookOpen && !IsCutsceneInputLocked())
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
+	if (bDialogueActive)
+	{
+		SelectDialogueChoice(0);
+		return;
+	}
+	if (bCaseNotebookOpen)
 	{
 		ServerSubmitMorgueDeduction(1);
 		if (const UWorld* World = GetWorld())
@@ -423,7 +839,16 @@ void AProtoPlayerController::HandleDeductionChoice1()
 
 void AProtoPlayerController::HandleDeductionChoice2()
 {
-	if (bCaseNotebookOpen && !IsCutsceneInputLocked())
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
+	if (bDialogueActive)
+	{
+		SelectDialogueChoice(1);
+		return;
+	}
+	if (bCaseNotebookOpen)
 	{
 		ServerSubmitMorgueDeduction(2);
 	}
@@ -431,9 +856,26 @@ void AProtoPlayerController::HandleDeductionChoice2()
 
 void AProtoPlayerController::HandleDeductionChoice3()
 {
-	if (bCaseNotebookOpen && !IsCutsceneInputLocked())
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
+	if (bDialogueActive)
+	{
+		SelectDialogueChoice(2);
+		return;
+	}
+	if (bCaseNotebookOpen)
 	{
 		ServerSubmitMorgueDeduction(3);
+	}
+}
+
+void AProtoPlayerController::HandleDialogueChoice4()
+{
+	if (bDialogueActive && !IsCutsceneInputLocked())
+	{
+		SelectDialogueChoice(3);
 	}
 }
 
@@ -460,7 +902,7 @@ bool AProtoPlayerController::IsCutsceneInputLocked() const
 
 void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 {
-	if (IsCutsceneInputLocked())
+	if (IsCutsceneInputLocked() || bDialogueActive)
 	{
 		return;
 	}
@@ -491,6 +933,11 @@ void AProtoPlayerController::HandleDodgeSprintStarted()
 		HandleSkipCutscenePressed();
 		return;
 	}
+	if (bDialogueActive)
+	{
+		AdvanceOrCompleteDialogue();
+		return;
+	}
 	bDodgeSprintHeld = true;
 	bSprintActivatedDuringHold = false;
 	if (const UWorld* World = GetWorld())
@@ -502,6 +949,17 @@ void AProtoPlayerController::HandleDodgeSprintStarted()
 void AProtoPlayerController::HandleDodgeSprintReleased()
 {
 	if (IsCutsceneInputLocked())
+	{
+		bDodgeSprintHeld = false;
+		bSprintActivatedDuringHold = false;
+		if (bDialogueActive)
+		{
+			EndDialogue();
+		}
+		return;
+	}
+
+	if (bDialogueActive)
 	{
 		bDodgeSprintHeld = false;
 		bSprintActivatedDuringHold = false;
@@ -536,6 +994,11 @@ void AProtoPlayerController::HandlePrimaryAttackStarted()
 	{
 		return;
 	}
+	if (bDialogueActive)
+	{
+		AdvanceOrCompleteDialogue();
+		return;
+	}
 	AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn());
 	if (!ProtoChar)
 	{
@@ -567,7 +1030,7 @@ void AProtoPlayerController::HandlePrimaryAttackStarted()
 
 void AProtoPlayerController::HandleSecondaryAttackStarted()
 {
-	if (IsCutsceneInputLocked())
+	if (IsCutsceneInputLocked() || bDialogueActive)
 	{
 		return;
 	}
@@ -602,6 +1065,11 @@ void AProtoPlayerController::HandleSecondaryAttackStarted()
 
 void AProtoPlayerController::HandleSkipCutscenePressed()
 {
+	if (bDialogueActive)
+	{
+		EndDialogue();
+		return;
+	}
 	if (!IsCutsceneInputLocked())
 	{
 		return;
