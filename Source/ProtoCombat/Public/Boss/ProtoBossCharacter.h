@@ -116,6 +116,10 @@ public:
 	float InterAttackCooldownSec = 1.6f;
 
 	/** LevelSequence played once when a player enters Boss encounter range (LS_BossWarden_Encounter). */
+	/** Triggers the integrated Morgue Route Boss Confrontation cutscene & unlocks live combat after deduction succeeds. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Boss|Cinematics")
+	bool TriggerMorgueBossConfrontation();
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss|Cinematics")
 	TSoftObjectPtr<ULevelSequence> EncounterCutsceneSequence;
 

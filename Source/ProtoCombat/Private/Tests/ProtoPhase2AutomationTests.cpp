@@ -4,6 +4,7 @@
 #include "Boss/ProtoBossCharacter.h"
 #include "Character/ProtoEnemyCharacter.h"
 #include "Character/ProtoPlayerCharacter.h"
+#include "Character/ProtoPlayerController.h"
 #include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Combat/ProtoDamageExecution.h"
 #include "Combat/ProtoHitboxLibrary.h"
@@ -14,6 +15,7 @@
 #include "GAS/Abilities/GA_ProtoDodgeRoll.h"
 #include "GAS/Abilities/GA_ProtoPrimaryAttack.h"
 #include "GAS/ProtoAttributeSet.h"
+#include "Investigation/ProtoClueInteractable.h"
 #include "Kismet/GameplayStatics.h"
 #include "LevelSequence.h"
 #include "ProtoGameplayTags.h"
@@ -367,6 +369,90 @@ bool FProtoCutsceneControllerVerificationTest::RunTest(const FString& Parameters
 
 		// Boss combat resumes cleanly after cutscene ends
 		TestTrue(TEXT("Boss can attack immediately after cutscene ends"), Boss->TrySelectAndStartBossAttack(Player));
+	}
+
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoMorgueIntegratedMissionFlowTest,
+	"Proto_00.Morgue.InvestigationDeductionToBossFlow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoMorgueIntegratedMissionFlowTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false, FName(TEXT("ProtoMorgueMissionTestWorld")));
+	TestNotNull(TEXT("Morgue mission test world created"), TestWorld);
+	if (!TestWorld)
+	{
+		return false;
+	}
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	AProtoGameStateBase* GS = TestWorld->SpawnActor<AProtoGameStateBase>();
+	TestWorld->SetGameState(GS);
+	AProtoBossCharacter* Boss = TestWorld->SpawnActor<AProtoBossCharacter>(FVector(900.0, 0.0, 230.0), FRotator::ZeroRotator);
+	AProtoPlayerCharacter* Player = TestWorld->SpawnActor<AProtoPlayerCharacter>(FVector(0.0, 0.0, 100.0), FRotator::ZeroRotator);
+	AProtoPlayerController* PC = TestWorld->SpawnActor<AProtoPlayerController>();
+
+	TArray<AProtoClueInteractable*> Clues;
+	for (int32 i = 0; i < 5; ++i)
+	{
+		AProtoClueInteractable* Clue = TestWorld->SpawnActor<AProtoClueInteractable>(FVector(120.0 * (i + 1), 0.0, 0.0), FRotator::ZeroRotator);
+		if (Clue)
+		{
+			Clue->ClueIndex = i;
+			Clue->ClueCode = FString::Printf(TEXT("EV-0%d"), i + 1);
+			Clue->DispatchBeginPlay();
+			Clues.Add(Clue);
+		}
+	}
+
+	if (GS && Boss && Player && PC && Clues.Num() == 5)
+	{
+		Boss->DispatchBeginPlay();
+		Player->DispatchBeginPlay();
+		PC->DispatchBeginPlay();
+
+		// 1. Spawning 5 clues activates InvestigateClamp07 and holds Boss combat in standby
+		TestEqual(TEXT("Mission starts in InvestigateClamp07"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::InvestigateClamp07);
+		TestTrue(TEXT("Investigation hold active"), GS->IsMorgueInvestigationHoldActive());
+		TestFalse(TEXT("Boss attack frozen during investigation"), Boss->TrySelectAndStartBossAttack(Player));
+
+		// 2. Collect all 5 clues -> automatically advances to DeductionConfrontation
+		for (int32 i = 0; i < 5; ++i)
+		{
+			TestTrue(TEXT("Clue interaction succeeds"), Clues[i]->Interact(Player));
+		}
+		TestEqual(TEXT("All 5 clues recorded"), GS->GetCollectedClueCount(), 5);
+		TestEqual(TEXT("Phase advances to DeductionConfrontation"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::DeductionConfrontation);
+
+		// 3. Wrong answer on Deduction 1 (blaming Tar-Sem) stays on step 0 with error feedback
+		PC->ServerSubmitMorgueDeduction(1);
+		TestEqual(TEXT("Wrong deduction stays on step 0"), GS->GetDeductionStep(), 0);
+		TestTrue(TEXT("Error feedback flagged"), GS->WasLastDeductionError());
+
+		// 4. Correct Deduction 1 (Choice 2: Emergency Translator) advances to step 1
+		PC->ServerSubmitMorgueDeduction(2);
+		TestEqual(TEXT("Deduction 1 advances to step 1"), GS->GetDeductionStep(), 1);
+		TestFalse(TEXT("Correct deduction clears error"), GS->WasLastDeductionError());
+
+		// 5. Wrong Final Accusation (Choice 2: Tar-Sem Bad Branch) keeps phase in DeductionConfrontation
+		PC->ServerSubmitMorgueDeduction(2);
+		TestEqual(TEXT("Bad accusation keeps DeductionConfrontation for retry"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::DeductionConfrontation);
+		TestTrue(TEXT("Bad branch error flagged"), GS->WasLastDeductionError());
+
+		// 6. Correct Final Accusation (Choice 1: Kyle Ren + -84kg/45cm/fibers/memo) unlocks BossConfrontation!
+		Boss->bEnableEncounterCutscene = false; // Skip LevelSequence playback in headless unit world
+		PC->ServerSubmitMorgueDeduction(1);
+		TestEqual(TEXT("True accusation unlocks BossConfrontation"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::BossConfrontation);
+		TestFalse(TEXT("Investigation hold released"), GS->IsMorgueInvestigationHoldActive());
+		TestTrue(TEXT("Boss can now attack in live 3D combat"), Boss->TrySelectAndStartBossAttack(Player));
+
+		// 7. Defeating Boss Kyle Ren completes the mission cleanly
+		Boss->HandleServerDeath();
+		TestEqual(TEXT("Defeating Boss transitions to MissionCleared"), GS->GetMorgueMissionPhase(), EProtoMorgueMissionPhase::MissionCleared);
 	}
 
 	TestWorld->DestroyWorld(false);

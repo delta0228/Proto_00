@@ -197,10 +197,10 @@ void AProtoBossCharacter::Tick(float DeltaTime)
 		return;
 	}
 
-	// Freeze Boss AI & attack selection while Boss Encounter Cutscene is active
+	// Freeze Boss AI & attack selection while Boss Encounter Cutscene OR Morgue Investigation Hold is active
 	if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
 	{
-		if (GS->IsBossIntroCutsceneActive())
+		if (GS->IsBossIntroCutsceneActive() || GS->IsMorgueInvestigationHoldActive())
 		{
 			return;
 		}
@@ -314,6 +314,46 @@ const UDA_BossAttackSpec* AProtoBossCharacter::PickNextAttackSpec()
 	return FallbackAttackSpec;
 }
 
+bool AProtoBossCharacter::TriggerMorgueBossConfrontation()
+{
+	if (!HasAuthority() || bIsDead)
+	{
+		return false;
+	}
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	bEncounterCutsceneTriggered = true;
+	EncounterCutsceneConfig.CutsceneTitle = TEXT("HOSTILE EXOSKELETON // KYLE REN [MECHA WARDEN]");
+	EncounterCutsceneConfig.CutsceneSubtitle = TEXT("BELFORT CLAMP-07 // NIGHT SWALLOW (-84KG MASS DISCREPANCY)");
+
+	if (bEnableEncounterCutscene)
+	{
+		if (!PreloadedEncounterSequence && !EncounterCutsceneSequence.IsNull())
+		{
+			PreloadedEncounterSequence = EncounterCutsceneSequence.LoadSynchronous();
+		}
+		if (PreloadedEncounterSequence)
+		{
+			if (UProtoCutsceneSubsystem* CutsceneSub = World->GetSubsystem<UProtoCutsceneSubsystem>())
+			{
+				if (CutsceneSub->ServerTriggerBossEncounterCutscene(PreloadedEncounterSequence, this, EncounterCutsceneConfig))
+				{
+					NextAllowedAttackTimeSec = World->GetTimeSeconds() + EncounterCutsceneConfig.ServerFallbackDurationSec + 0.55;
+					return true;
+				}
+			}
+		}
+	}
+
+	// Fallback if no LevelSequence present (e.g. headless automation test world): unlock combat immediately
+	NextAllowedAttackTimeSec = World->GetTimeSeconds();
+	return true;
+}
+
 bool AProtoBossCharacter::TrySelectAndStartBossAttack(AActor* TargetActor)
 {
 	if (!HasAuthority() || !IsValid(TargetActor) || ActiveAttackSpec != nullptr || IsActionBlockedByCC())
@@ -325,7 +365,7 @@ bool AProtoBossCharacter::TrySelectAndStartBossAttack(AActor* TargetActor)
 	{
 		if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
 		{
-			if (GS->IsBossIntroCutsceneActive())
+			if (GS->IsBossIntroCutsceneActive() || GS->IsMorgueInvestigationHoldActive())
 			{
 				return false;
 			}
@@ -467,6 +507,13 @@ void AProtoBossCharacter::HandleServerDeath()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(AttackWindupTimerHandle);
+		if (AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+		{
+			if (GS->IsMorgueMissionActive())
+			{
+				GS->SetMorgueMissionPhase(EProtoMorgueMissionPhase::MissionCleared);
+			}
+		}
 	}
 	ActiveAttackSpec = nullptr;
 	if (IsValid(ActiveTelegraph))
