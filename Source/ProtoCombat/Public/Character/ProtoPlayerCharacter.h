@@ -9,6 +9,7 @@
 #include "ProtoPlayerCharacter.generated.h"
 
 class USpringArmComponent;
+class UAnimSequence;
 class UCameraComponent;
 class UStaticMeshComponent;
 class UProtoCameraRigComponent;
@@ -128,5 +129,13 @@ private:
 	UPROPERTY(Replicated)
 	bool bIsDead = false;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> IdleAnimAsset;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> RunAnimAsset;
+
+	bool bIsPlayingRunAnim = false;
+	bool bHeroAnimInitialized = false;
 	bool bDefaultAbilitiesGranted = false;
 };

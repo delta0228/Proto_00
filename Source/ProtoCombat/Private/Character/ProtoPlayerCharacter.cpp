@@ -2,6 +2,7 @@
 
 #include "Character/ProtoPlayerCharacter.h"
 #include "AbilitySystemComponent.h"
+#include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/ProtoCameraRigComponent.h"
 #include "Character/ProtoPlayerState.h"
@@ -133,7 +134,66 @@ void AProtoPlayerCharacter::Tick(float DeltaTime)
 		}
 	}
 
-	// 3. Server passive energy/mana regeneration so extended live combat stays fluid
+	// 3. Velocity-synced SkeletalMesh animation (Idle <-> Run) for rigged Meshy AI Hero!
+	if (USkeletalMeshComponent* SkelMesh = GetMesh())
+	{
+		if (!bHeroAnimInitialized && SkelMesh->GetSkeletalMeshAsset())
+		{
+			bHeroAnimInitialized = true;
+			SkelMesh->SetVisibility(true, true);
+			SkelMesh->SetHiddenInGame(false, true);
+			SkelMesh->SetRelativeLocation(FVector(0.0, 0.0, -90.0));
+			SkelMesh->SetRelativeRotation(FRotator::ZeroRotator);
+			// Blender meters -> UE cm FBX AnimSequence exports root track at 1.0 (not 100.0), so match exact 100x scale!
+			SkelMesh->SetRelativeScale3D(FVector(100.0, 100.0, 100.0));
+			SkelMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+			if (UMaterialInterface* WhiteMat = Cast<UMaterialInterface>(StaticLoadObject(
+				UMaterialInterface::StaticClass(),
+				nullptr,
+				TEXT("/Game/Materials/OVA/MI_OVA_ArmorWhite.MI_OVA_ArmorWhite"))))
+			{
+				SkelMesh->SetMaterial(0, WhiteMat);
+			}
+
+			IdleAnimAsset = Cast<UAnimSequence>(StaticLoadObject(
+				UAnimSequence::StaticClass(),
+				nullptr,
+				TEXT("/Game/Meshes/Characters/Anim_MeshyHero_Idle.Anim_MeshyHero_Idle")));
+			RunAnimAsset = Cast<UAnimSequence>(StaticLoadObject(
+				UAnimSequence::StaticClass(),
+				nullptr,
+				TEXT("/Game/Meshes/Characters/Anim_MeshyHero_Run.Anim_MeshyHero_Run")));
+			if (IdleAnimAsset)
+			{
+				SkelMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				SkelMesh->PlayAnimation(IdleAnimAsset, true);
+				bIsPlayingRunAnim = false;
+			}
+		}
+
+		if (IdleAnimAsset && RunAnimAsset)
+		{
+			const float Speed2D = GetVelocity().Size2D();
+			const bool bShouldRun = (Speed2D > 45.0f);
+			if (bShouldRun && !bIsPlayingRunAnim)
+			{
+				SkelMesh->PlayAnimation(RunAnimAsset, true);
+				bIsPlayingRunAnim = true;
+			}
+			else if (!bShouldRun && bIsPlayingRunAnim)
+			{
+				SkelMesh->PlayAnimation(IdleAnimAsset, true);
+				SkelMesh->SetPlayRate(1.0f);
+				bIsPlayingRunAnim = false;
+			}
+			if (bIsPlayingRunAnim)
+			{
+				SkelMesh->SetPlayRate(FMath::Clamp(Speed2D / 360.0f, 0.72f, 1.65f));
+			}
+		}
+	}
+
+	// 4. Server passive energy/mana regeneration so extended live combat stays fluid
 	if (HasAuthority() && !bIsDead)
 	{
 		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
