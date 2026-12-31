@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "ProtoCoreTypes.h"
 #include "Targeting/ProtoAimTargetingComponent.h"
@@ -10,6 +11,7 @@
 
 class UInputMappingContext;
 class UInputAction;
+class ULevelSequence;
 struct FInputActionValue;
 
 DECLARE_MULTICAST_DELEGATE(FOnProtoToggleTelemetry);
@@ -51,6 +53,21 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerFireSecondaryProjectile(FVector_NetQuantizeNormal AimDir);
 
+	/** Reliable server->client Boss Encounter cutscene playback start. */
+	UFUNCTION(Client, Reliable)
+	void ClientStartBossEncounterCutscene(ULevelSequence* SequenceAsset, const FProtoCutscenePlaybackConfig& Config);
+
+	/** Reliable server->client Boss Encounter cutscene stop/skip sync. */
+	UFUNCTION(Client, Reliable)
+	void ClientStopBossEncounterCutscene(bool bWasSkipped);
+
+	/** Reliable client->server cutscene skip request (Host/any player skips for all). */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestSkipBossCutscene();
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Cinematics")
+	bool IsCutsceneInputLocked() const;
+
 	FOnProtoToggleTelemetry OnToggleTelemetryDelegate;
 
 	/** Console helpers for quick Phase 1 2-player Listen Server testing (P1-01). */
@@ -82,6 +99,7 @@ private:
 	void HandleDodgeSprintReleased();
 	void HandlePrimaryAttackStarted();
 	void HandleSecondaryAttackStarted();
+	void HandleSkipCutscenePressed();
 	void HandleToggleTelemetry();
 	void UpdateCharacterAimRotation(float DeltaTime);
 

@@ -59,6 +59,7 @@ private:
 	void DrawBossBannerHUD();
 	void DrawPlayerStatusHUD();
 	void DrawDeathRecapOverlay();
+	void DrawCutsceneOverlay(float ElapsedSec, const FString& Title, const FString& Subtitle, bool bCanSkip);
 	void ExportReadOnlyBotStateIfEnabled();
 
 	TSharedPtr<SProtoTelemetryOverlay> TelemetryWidget;

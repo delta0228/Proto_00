@@ -4,11 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "Character/ProtoEnemyCharacter.h"
+#include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Data/ProtoBossAttackSpec.h"
 #include "GameFramework/Actor.h"
 #include "ProtoBossCharacter.generated.h"
 
 class UDecalComponent;
+class ULevelSequence;
 class UStaticMeshComponent;
 
 /**
@@ -113,6 +115,19 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss")
 	float InterAttackCooldownSec = 1.6f;
 
+	/** LevelSequence played once when a player enters Boss encounter range (LS_BossWarden_Encounter). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss|Cinematics")
+	TSoftObjectPtr<ULevelSequence> EncounterCutsceneSequence;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss|Cinematics")
+	bool bEnableEncounterCutscene = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss|Cinematics")
+	float EncounterTriggerRangeCm = 1350.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss|Cinematics")
+	FProtoCutscenePlaybackConfig EncounterCutsceneConfig;
+
 	UPROPERTY(BlueprintAssignable, Category = "Proto|Boss")
 	FOnProtoBossPhaseChanged OnBossPhaseChanged;
 
@@ -133,6 +148,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AProtoTelegraphActor> ActiveTelegraph;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ULevelSequence> PreloadedEncounterSequence;
+
+	double BeginPlayTimeSec = 0.0;
+	bool bEncounterCutsceneTriggered = false;
 
 	FVector LockedAttackOrigin = FVector::ZeroVector;
 	FVector LockedAttackForward = FVector::ForwardVector;

@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "Character/ProtoPlayerCharacter.h"
+#include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Combat/ProtoDamageExecution.h"
 #include "Combat/ProtoHitboxLibrary.h"
 #include "Combat/ProtoPoiseComponent.h"
@@ -13,8 +14,10 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Game/ProtoGameStateBase.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
 #include "GAS/ProtoAttributeSet.h"
+#include "LevelSequence.h"
 #include "Materials/MaterialInterface.h"
 #include "ProtoGameplayTags.h"
 #include "TimerManager.h"
@@ -138,6 +141,8 @@ AProtoBossCharacter::AProtoBossCharacter()
 
 	bIsSmallEnemy = false;
 	TelegraphActorClass = AProtoTelegraphActor::StaticClass();
+	EncounterCutsceneSequence = TSoftObjectPtr<ULevelSequence>(
+		FSoftObjectPath(TEXT("/Game/Cinematics/LS_BossWarden_Encounter.LS_BossWarden_Encounter")));
 
 	// Boss 450 cm tall Super Tile silhouette
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
@@ -158,6 +163,17 @@ void AProtoBossCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (const UWorld* World = GetWorld())
+	{
+		BeginPlayTimeSec = World->GetTimeSeconds();
+	}
+
+	// Preload Boss Encounter LevelSequence at BeginPlay so first-frame playback has zero asset-load hitch
+	if (bEnableEncounterCutscene && !EncounterCutsceneSequence.IsNull())
+	{
+		PreloadedEncounterSequence = EncounterCutsceneSequence.LoadSynchronous();
+	}
+
 	if (HasAuthority() && AttributeSet)
 	{
 		AttributeSet->InitMaxHealth(1200.0f);
@@ -170,7 +186,56 @@ void AProtoBossCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (!HasAuthority() || bIsDead || ActiveAttackSpec != nullptr || IsActionBlockedByCC())
+	if (!HasAuthority() || bIsDead)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// Freeze Boss AI & attack selection while Boss Encounter Cutscene is active
+	if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+	{
+		if (GS->IsBossIntroCutsceneActive())
+		{
+			return;
+		}
+	}
+
+	// One-shot Boss Encounter Cutscene trigger when player enters arena threshold (0.60s post-spawn settle)
+	if (bEnableEncounterCutscene && !bEncounterCutsceneTriggered && (World->GetTimeSeconds() - BeginPlayTimeSec) >= 0.60)
+	{
+		if (AActor* EncounterPlayer = FindNearestLivePlayer())
+		{
+			const float DistToPlayer = FVector::Dist2D(GetActorLocation(), EncounterPlayer->GetActorLocation());
+			if (DistToPlayer <= EncounterTriggerRangeCm)
+			{
+				bEncounterCutsceneTriggered = true;
+				if (!PreloadedEncounterSequence && !EncounterCutsceneSequence.IsNull())
+				{
+					PreloadedEncounterSequence = EncounterCutsceneSequence.LoadSynchronous();
+				}
+				if (PreloadedEncounterSequence)
+				{
+					if (UProtoCutsceneSubsystem* CutsceneSub = World->GetSubsystem<UProtoCutsceneSubsystem>())
+					{
+						if (CutsceneSub->ServerTriggerBossEncounterCutscene(PreloadedEncounterSequence, this, EncounterCutsceneConfig))
+						{
+							// Give brief 0.55s grace after cutscene ends before first boss telegraph fires
+							NextAllowedAttackTimeSec = World->GetTimeSeconds() + EncounterCutsceneConfig.ServerFallbackDurationSec + 0.55;
+							return;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if (ActiveAttackSpec != nullptr || IsActionBlockedByCC())
 	{
 		return;
 	}
@@ -254,6 +319,17 @@ bool AProtoBossCharacter::TrySelectAndStartBossAttack(AActor* TargetActor)
 	if (!HasAuthority() || !IsValid(TargetActor) || ActiveAttackSpec != nullptr || IsActionBlockedByCC())
 	{
 		return false;
+	}
+
+	if (const UWorld* World = GetWorld())
+	{
+		if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+		{
+			if (GS->IsBossIntroCutsceneActive())
+			{
+				return false;
+			}
+		}
 	}
 
 	const double NowSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;

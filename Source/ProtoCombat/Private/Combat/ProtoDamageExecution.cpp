@@ -7,6 +7,7 @@
 #include "Data/ProtoBossAttackSpec.h"
 #include "Data/ProtoSkillDataAsset.h"
 #include "Engine/World.h"
+#include "Game/ProtoGameStateBase.h"
 #include "GAS/ProtoAttributeSet.h"
 #include "ProtoGameplayTags.h"
 
@@ -240,6 +241,20 @@ void UProtoDamageExecution::Execute_Implementation(
 	FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const
 {
 	UAbilitySystemComponent* TargetASC = ExecutionParams.GetTargetAbilitySystemComponent();
+	if (TargetASC)
+	{
+		if (const UWorld* TargetWorld = TargetASC->GetWorld())
+		{
+			if (const AProtoGameStateBase* GS = TargetWorld->GetGameState<AProtoGameStateBase>())
+			{
+				// Cutscene invulnerability gate: no damage or poise buildup during Boss Encounter Cutscene
+				if (GS->IsBossIntroCutsceneActive())
+				{
+					return;
+				}
+			}
+		}
+	}
 	const FGameplayEffectSpec& Spec = ExecutionParams.GetOwningSpec();
 
 	FAggregatorEvaluateParameters EvalParams;

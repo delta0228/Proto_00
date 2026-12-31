@@ -6,6 +6,7 @@
 #include "Character/ProtoPlayerCharacter.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Game/ProtoGameStateBase.h"
 #include "GameFramework/Pawn.h"
 #include "Navigation/PathFollowingComponent.h"
 
@@ -85,6 +86,18 @@ void AProtoEnemyAIController::Tick(float DeltaTime)
 	if (!ControlledPawn || !World || !HasAuthority())
 	{
 		return;
+	}
+
+	// Freeze all enemy AI movement & token requests during Boss Encounter Cutscene
+	if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+	{
+		if (GS->IsBossIntroCutsceneActive())
+		{
+			CurrentState = EProtoEnemyAIState::Idle;
+			StopMovement();
+			ReleaseHeldToken(World);
+			return;
+		}
 	}
 
 	AProtoEnemyCharacter* EnemyChar = Cast<AProtoEnemyCharacter>(ControlledPawn);

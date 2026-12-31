@@ -20,6 +20,10 @@ public class ProtoCombat : ModuleRules
 			"EnhancedInput",
 			"InputCore",
 			"Niagara",
+			"LevelSequence",
+			"MovieScene",
+			"MovieSceneTracks",
+			"CinematicCamera",
 			"ProtoCore"
 		});
 	}

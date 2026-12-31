@@ -4,14 +4,18 @@
 #include "Boss/ProtoBossCharacter.h"
 #include "Character/ProtoEnemyCharacter.h"
 #include "Character/ProtoPlayerCharacter.h"
+#include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Combat/ProtoDamageExecution.h"
 #include "Combat/ProtoHitboxLibrary.h"
 #include "Combat/ProtoPoiseComponent.h"
 #include "Data/ProtoSkillDataAsset.h"
 #include "Engine/World.h"
+#include "Game/ProtoGameStateBase.h"
 #include "GAS/Abilities/GA_ProtoDodgeRoll.h"
 #include "GAS/Abilities/GA_ProtoPrimaryAttack.h"
 #include "GAS/ProtoAttributeSet.h"
+#include "Kismet/GameplayStatics.h"
+#include "LevelSequence.h"
 #include "ProtoGameplayTags.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -279,6 +283,90 @@ bool FProtoPhase2LiveCombatIntegrationTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Boss HeavyStun expired after 6.1s"), Boss->GetPoiseComponent()->IsHeavyStunned());
 		TestTrue(TEXT("Boss autonomously starts Phase 2 attack in C++"), Boss->TrySelectAndStartBossAttack(Player));
 		TestTrue(TEXT("Boss attack is in progress"), Boss->IsAttackInProgress());
+	}
+
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProtoCutsceneControllerVerificationTest,
+	"Proto_00.Cinematics.CutsceneRuntimeGuardsAndCleanup",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtoCutsceneControllerVerificationTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false, FName(TEXT("ProtoCutsceneTestWorld")));
+	TestNotNull(TEXT("Cutscene test world created"), TestWorld);
+	if (!TestWorld)
+	{
+		return false;
+	}
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	AProtoGameStateBase* GS = TestWorld->SpawnActor<AProtoGameStateBase>();
+	TestWorld->SetGameState(GS);
+	AProtoBossCharacter* Boss = TestWorld->SpawnActor<AProtoBossCharacter>(FVector(600.0, 0.0, 230.0), FRotator::ZeroRotator);
+	AProtoPlayerCharacter* Player = TestWorld->SpawnActor<AProtoPlayerCharacter>(FVector(0.0, 0.0, 100.0), FRotator::ZeroRotator);
+	UProtoCutsceneSubsystem* CutsceneSub = TestWorld->GetSubsystem<UProtoCutsceneSubsystem>();
+
+	TestNotNull(TEXT("GameState spawned"), GS);
+	TestNotNull(TEXT("Boss spawned"), Boss);
+	TestNotNull(TEXT("Player spawned"), Player);
+	TestNotNull(TEXT("CutsceneSubsystem active"), CutsceneSub);
+
+	if (GS && Boss && Player && CutsceneSub)
+	{
+		Boss->DispatchBeginPlay();
+		Player->DispatchBeginPlay();
+
+		FProtoCutscenePlaybackConfig Config;
+		Config.SkipGraceDelaySec = 0.40f;
+		Config.CameraBlendOutSec = 0.45f;
+
+		// 1. Null / missing ULevelSequence asset guard — must abort cleanly without locking state
+		TestFalse(TEXT("Null sequence rejected cleanly"), CutsceneSub->ServerTriggerBossEncounterCutscene(nullptr, Boss, Config));
+		TestFalse(TEXT("Cutscene not active after null asset"), CutsceneSub->IsCutsceneActive());
+		TestFalse(TEXT("GameState cutscene flag false after null asset"), GS->IsBossIntroCutsceneActive());
+
+		// 2. Valid ULevelSequence triggers server gate, freezes Boss AI, grants cutscene invulnerability
+		ULevelSequence* TransientSeq = NewObject<ULevelSequence>(GetTransientPackage(), TEXT("LS_TestBossIntro"));
+		TransientSeq->Initialize();
+
+		TestTrue(TEXT("Valid Boss encounter cutscene starts"), CutsceneSub->ServerTriggerBossEncounterCutscene(TransientSeq, Boss, Config));
+		TestTrue(TEXT("Cutscene active"), CutsceneSub->IsCutsceneActive());
+		TestTrue(TEXT("Replicated GameState cutscene flag active"), GS->IsBossIntroCutsceneActive());
+
+		// 3. Duplicate trigger guard
+		TestFalse(TEXT("Duplicate cutscene trigger rejected"), CutsceneSub->ServerTriggerBossEncounterCutscene(TransientSeq, Boss, Config));
+
+		// 4. Boss AI freeze & Cutscene Invulnerability gate (test against Boss ASC which is self-owned without PlayerState)
+		TestFalse(TEXT("Boss attack blocked during cutscene"), Boss->TrySelectAndStartBossAttack(Player));
+		const UProtoAttributeSet* BossAttrs = Boss->GetAbilitySystemComponent()->GetSet<UProtoAttributeSet>();
+		const float PreHP = BossAttrs ? BossAttrs->GetHealth() : 0.0f;
+		FProtoDamageApplyParams DmgParams;
+		DmgParams.PhysicalDamage = 250.0f;
+		DmgParams.DamageCategory = EProtoDamageCategory::Strike;
+		DmgParams.InstigatorActor = Player;
+		UProtoDamageExecution::ApplyDamageEffect(nullptr, Boss->GetAbilitySystemComponent(), DmgParams);
+		TestEqual(TEXT("Target took 0 damage during cutscene invulnerability"), BossAttrs ? BossAttrs->GetHealth() : -1.0f, PreHP);
+
+		// 5. Skip grace delay enforced before 0.40s
+		TestFalse(TEXT("Skip rejected within 0.40s grace window"), CutsceneSub->RequestSkipCutscene(false));
+
+		// 6. Skip + single idempotent cleanup restores TimeDilation, clears GameState flag, unlocks Boss combat
+		UGameplayStatics::SetGlobalTimeDilation(TestWorld, 0.35f);
+		TestTrue(TEXT("Force skip succeeds"), CutsceneSub->RequestSkipCutscene(true));
+		TestFalse(TEXT("Cutscene inactive after skip"), CutsceneSub->IsCutsceneActive());
+		TestFalse(TEXT("GameState cutscene flag cleared"), GS->IsBossIntroCutsceneActive());
+		TestTrue(TEXT("GlobalTimeDilation restored to 1.0"), FMath::IsNearlyEqual(UGameplayStatics::GetGlobalTimeDilation(TestWorld), 1.0f, 0.001f));
+
+		// Calling cleanup a second time must be 100% idempotent
+		CutsceneSub->EndCutsceneCleanup(true);
+		TestFalse(TEXT("Idempotent double cleanup keeps state clean"), GS->IsBossIntroCutsceneActive());
+
+		// Boss combat resumes cleanly after cutscene ends
+		TestTrue(TEXT("Boss can attack immediately after cutscene ends"), Boss->TrySelectAndStartBossAttack(Player));
 	}
 
 	TestWorld->DestroyWorld(false);

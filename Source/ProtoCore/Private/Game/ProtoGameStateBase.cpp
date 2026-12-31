@@ -12,6 +12,43 @@ void AProtoGameStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AProtoGameStateBase, ActiveEnemyCount);
+	DOREPLIFETIME(AProtoGameStateBase, bBossIntroCutsceneActive);
+	DOREPLIFETIME(AProtoGameStateBase, BossIntroCutsceneStartServerTime);
+	DOREPLIFETIME(AProtoGameStateBase, ActiveCutsceneTitle);
+	DOREPLIFETIME(AProtoGameStateBase, ActiveCutsceneSubtitle);
+}
+
+void AProtoGameStateBase::SetBossIntroCutsceneActive(bool bActive, const FString& InTitle, const FString& InSubtitle)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	bBossIntroCutsceneActive = bActive;
+	if (bActive)
+	{
+		const double ServerNow = GetServerWorldTimeSeconds();
+		BossIntroCutsceneStartServerTime = static_cast<float>(ServerNow > 0.0 ? ServerNow : (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0));
+		ActiveCutsceneTitle = InTitle;
+		ActiveCutsceneSubtitle = InSubtitle;
+	}
+	else
+	{
+		ActiveCutsceneTitle.Reset();
+		ActiveCutsceneSubtitle.Reset();
+	}
+}
+
+float AProtoGameStateBase::GetBossIntroCutsceneElapsedSec() const
+{
+	if (!bBossIntroCutsceneActive)
+	{
+		return 0.0f;
+	}
+	const double ServerNow = GetServerWorldTimeSeconds();
+	const double Now = ServerNow > 0.0 ? ServerNow : (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
+	return FMath::Max(0.0f, static_cast<float>(Now) - BossIntroCutsceneStartServerTime);
 }
 
 void AProtoGameStateBase::RegisterEnemy(AActor* EnemyActor)

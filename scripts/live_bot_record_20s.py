@@ -103,13 +103,9 @@ class INPUT(ctypes.Structure):
 
 
 def send_key(vk: int, down: bool):
-    if vk == VK_F1:
-        flags = 0 if down else KEYEVENTF_KEYUP
-        inp = INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(ki=KEYBDINPUT(wVk=vk, wScan=0, dwFlags=flags, time=0, dwExtraInfo=0)))
-    else:
-        scan = user32.MapVirtualKeyW(vk, 0)
-        flags = KEYEVENTF_SCANCODE | (0 if down else KEYEVENTF_KEYUP)
-        inp = INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(ki=KEYBDINPUT(wVk=0, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0)))
+    scan = user32.MapVirtualKeyW(vk, 0)
+    flags = KEYEVENTF_SCANCODE | (0 if down else KEYEVENTF_KEYUP)
+    inp = INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(ki=KEYBDINPUT(wVk=0, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0)))
     user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
 
@@ -248,11 +244,16 @@ class ReactiveInputBot:
         if not state:
             return
 
-        # Toggle real F1 UE 5.9 Telemetry Overlay live between 11.0s and 16.0s
-        if not self.f1_opened and elapsed_sec >= 11.0:
+        # Never interfere during the live in-engine Boss Encounter Cutscene (0.0s..6.5s)
+        if state.get("cutscene", False):
+            self.set_held_wasd(set())
+            return
+
+        # Toggle real F1 UE 5.9 Telemetry Overlay live during combat between 14.0s and 18.0s
+        if not self.f1_opened and elapsed_sec >= 14.0:
             self.f1_opened = True
             self.tap_key(VK_F1, 0.04)
-        elif not self.f1_closed and elapsed_sec >= 16.0:
+        elif not self.f1_closed and elapsed_sec >= 18.0:
             self.f1_closed = True
             self.tap_key(VK_F1, 0.04)
 
@@ -414,20 +415,20 @@ def main() -> int:
                 return 1
             win = find_game_window(ue_proc.pid)
             st = read_live_state()
-            if win and st and float(st.get("t", 0.0)) > 0.3:
+            if win and st and float(st.get("t", 0.0)) > 0.05:
                 hwnd = win[0]
-                print(f"[LiveBot] Live game ready! Window='{win[1]}' ({win[2]}x{win[3]}), t={st['t']:.2f}s")
+                print(f"[LiveBot] Live game ready! Window='{win[1]}' ({win[2]}x{win[3]}), t={st['t']:.2f}s, cutscene={st.get('cutscene', False)}")
                 break
-            time.sleep(0.25)
+            time.sleep(0.10)
 
         if not hwnd:
             print("[FAIL] Timed out waiting for UE 5.9 live game window & LiveBotState.json")
             return 1
 
-        # Focus window & give 1.0s for shaders/viewport to settle cleanly
+        # Focus window immediately so gdigrab captures the entire Boss Encounter Cutscene from Cut 1
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
         user32.SetForegroundWindow(hwnd)
-        time.sleep(0.8)
+        time.sleep(0.20)
 
         cx, cy, cw, ch = get_client_screen_rect(hwnd)
         # Ensure even dimensions for libx264 yuv420p

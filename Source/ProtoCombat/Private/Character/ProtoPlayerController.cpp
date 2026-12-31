@@ -2,12 +2,15 @@
 
 #include "Character/ProtoPlayerController.h"
 #include "Character/ProtoPlayerCharacter.h"
+#include "Cinematics/ProtoCutsceneSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Game/ProtoGameStateBase.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
 #include "InputActionValue.h"
+#include "LevelSequence.h"
 #include "Movement/ProtoCharacterMovementComponent.h"
 #include "ProtoGameplayTags.h"
 
@@ -72,6 +75,7 @@ void AProtoPlayerController::SetupInputComponent()
 	if (InputComponent)
 	{
 		InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &AProtoPlayerController::HandleToggleTelemetry);
+		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AProtoPlayerController::HandleSkipCutscenePressed);
 		if (!PrimaryAttackAction)
 		{
 			InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AProtoPlayerController::HandlePrimaryAttackStarted);
@@ -86,6 +90,13 @@ void AProtoPlayerController::PlayerTick(float DeltaTime)
 
 	if (!IsLocalController())
 	{
+		return;
+	}
+
+	if (IsCutsceneInputLocked())
+	{
+		bDodgeSprintHeld = false;
+		bSprintActivatedDuringHold = false;
 		return;
 	}
 
@@ -172,6 +183,10 @@ void AProtoPlayerController::ServerSetCombatAimDirection_Implementation(FVector_
 
 void AProtoPlayerController::ServerFireSecondaryProjectile_Implementation(FVector_NetQuantizeNormal AimDir)
 {
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
 	const FVector FlatDir = FVector(AimDir.X, AimDir.Y, 0.0).GetSafeNormal();
 	if (!FlatDir.IsNearlyZero())
 	{
@@ -183,8 +198,78 @@ void AProtoPlayerController::ServerFireSecondaryProjectile_Implementation(FVecto
 	}
 }
 
+void AProtoPlayerController::ClientStartBossEncounterCutscene_Implementation(
+	ULevelSequence* SequenceAsset,
+	const FProtoCutscenePlaybackConfig& Config)
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	bDodgeSprintHeld = false;
+	bSprintActivatedDuringHold = false;
+	if (UWorld* World = GetWorld())
+	{
+		if (UProtoCutsceneSubsystem* CutsceneSub = World->GetSubsystem<UProtoCutsceneSubsystem>())
+		{
+			CutsceneSub->StartLocalSequencePlayback(SequenceAsset, Config);
+		}
+	}
+}
+
+void AProtoPlayerController::ClientStopBossEncounterCutscene_Implementation(bool bWasSkipped)
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (UProtoCutsceneSubsystem* CutsceneSub = World->GetSubsystem<UProtoCutsceneSubsystem>())
+		{
+			CutsceneSub->StopLocalSequencePlayback(bWasSkipped);
+		}
+	}
+}
+
+void AProtoPlayerController::ServerRequestSkipBossCutscene_Implementation()
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UProtoCutsceneSubsystem* CutsceneSub = World->GetSubsystem<UProtoCutsceneSubsystem>())
+		{
+			CutsceneSub->ServerForceSkipCutscene();
+		}
+	}
+}
+
+bool AProtoPlayerController::IsCutsceneInputLocked() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+	if (const UProtoCutsceneSubsystem* CutsceneSub = World->GetSubsystem<UProtoCutsceneSubsystem>())
+	{
+		if (CutsceneSub->IsCutsceneActive())
+		{
+			return true;
+		}
+	}
+	if (const AProtoGameStateBase* GS = World->GetGameState<AProtoGameStateBase>())
+	{
+		return GS->IsBossIntroCutsceneActive();
+	}
+	return false;
+}
+
 void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 {
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
 	APawn* ControlledPawn = GetPawn();
 	if (!ControlledPawn)
 	{
@@ -207,6 +292,11 @@ void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 
 void AProtoPlayerController::HandleDodgeSprintStarted()
 {
+	if (IsCutsceneInputLocked())
+	{
+		HandleSkipCutscenePressed();
+		return;
+	}
 	bDodgeSprintHeld = true;
 	bSprintActivatedDuringHold = false;
 	if (const UWorld* World = GetWorld())
@@ -217,6 +307,12 @@ void AProtoPlayerController::HandleDodgeSprintStarted()
 
 void AProtoPlayerController::HandleDodgeSprintReleased()
 {
+	if (IsCutsceneInputLocked())
+	{
+		bDodgeSprintHeld = false;
+		bSprintActivatedDuringHold = false;
+		return;
+	}
 	const bool bWasSprinting = bSprintActivatedDuringHold;
 	bDodgeSprintHeld = false;
 	bSprintActivatedDuringHold = false;
@@ -242,6 +338,10 @@ void AProtoPlayerController::HandleDodgeSprintReleased()
 
 void AProtoPlayerController::HandlePrimaryAttackStarted()
 {
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
 	AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn());
 	if (!ProtoChar)
 	{
@@ -273,6 +373,10 @@ void AProtoPlayerController::HandlePrimaryAttackStarted()
 
 void AProtoPlayerController::HandleSecondaryAttackStarted()
 {
+	if (IsCutsceneInputLocked())
+	{
+		return;
+	}
 	AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn());
 	if (!ProtoChar || ProtoChar->IsDead())
 	{
@@ -299,6 +403,21 @@ void AProtoPlayerController::HandleSecondaryAttackStarted()
 	else
 	{
 		ServerFireSecondaryProjectile(FireDir);
+	}
+}
+
+void AProtoPlayerController::HandleSkipCutscenePressed()
+{
+	if (!IsCutsceneInputLocked())
+	{
+		return;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (UProtoCutsceneSubsystem* CutsceneSub = World->GetSubsystem<UProtoCutsceneSubsystem>())
+		{
+			CutsceneSub->RequestSkipCutscene(false);
+		}
 	}
 }
 

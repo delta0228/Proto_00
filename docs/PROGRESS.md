@@ -1,6 +1,6 @@
 # Proto_00 개발 진행 현황 보고서 (Progress Report)
 
-> **최종 업데이트**: 2026-12-30  
+> **최종 업데이트**: 2026-12-31  
 > **엔진 / 아키텍처**: Unreal Engine 5.9 (`Proto_00Editor`) · Listen Server + GAS (Server-Authoritative / Client-Predicted)  
 > **확정 아트 디렉션**: **Option B — 80~90년대 일본 SF 밀리터리 메카 / 스페이스 오페라 OVA 아날로그 애니메이션** (*건담 0083 · 패트레이버 · 마크로스* 톤)
 
@@ -16,7 +16,8 @@
 | **Phase 2B** | Blender 공유 리깅(65~85본) · `ABP_ProtoHero` 클립 | 인터페이스/설계 완료 | DCC 제작 대기 | — | 아트 인수 대기 |
 | **Phase 3 (코어)** | `16×16` A* 안전 ISM 던전 · 40슬롯 HUD 풀 · 마스터 셰이더 · 50기 스트레스 맵 | 100% | 100% (10개 에셋) | UE 5.9 테스트 **2/2 PASS** (50시드 단절 0회) | 완료 |
 | **Phase 3 (마감)** | 2인 Listen Server PIE / 패키징 실측 60 FPS · 오디오 뱅크 | 텔레메트리/설정 준비 | 실측/사운드 제작 대기 | — | 최종 튜닝 대기 |
-| **20초 데모 영상** | UE 5.9 480프레임 렌더링 + 동기화 SFX + OVA HUD MP4 | 100% | 100% | 20.00s H.264/AAC 검증 완료 | 완료 |
+| **보스 조우 컷신** | `UProtoCutsceneSubsystem` + `LS_BossWarden_Encounter` (6.5s 5컷) | 100% | 100% (`LS_BossWarden_Encounter`) | UE 5.9 테스트 **1/1 PASS** + 멱등성 2회 PASS | 완료 |
+| **20초 데모 영상** | UE 5.9 실시간 `gdigrab` (0~6.9s 보스 조우 컷신 → 6.9~20s 실전 전투) | 100% | 100% | 20.00s H.264 실시간 캡처 (후처리 0%) | 완료 |
 
 ---
 
@@ -78,18 +79,17 @@
 
 ---
 
-## 4. 20초 UE 5.9 실시간 게임플레이 녹화 영상 (후처리 합성 없음)
+## 4. 20초 UE 5.9 실시간 게임플레이 + 보스 조우 컷신 녹화 영상 (후처리 합성 없음)
 
-- **영상 파일**: [`docs/media/Proto_00_Demo_20s.mp4`](media/Proto_00_Demo_20s.mp4) (`1280×720`, `~30 fps`, `20.00 s`, H.264, `6.78 MB`)
-  > **제작 방식 명시 (100% 실시간 실행·무후처리)**: 실제 UE 5.9 Listen Server 게임 창(`/Game/Maps/L_Phase3_HangarSector?listen -game`)을 띄워 C++ 게임플레이(GAS `UGE_ProtoDamage`, AI 토큰·공격·RVO·NavMesh, 적 사망, 보스 자율 붉은 섬광 텔레그래프, 비대칭 회피 구르기, 인게임 `AProtoHUD`)를 그대로 구동하고, 실시간 반응형 OS 입력 봇([`scripts/live_bot_record_20s.py`](../scripts/live_bot_record_20s.py))이 매 순간 화면 상태(`Saved/LiveBotState.json`)를 읽어 실제 Windows `SendInput` 키보드(`WASD`/`Space`/`F1`)·마우스(`LMB`/`RMB`/커서) 입력을 보내는 화면을 FFmpeg `gdigrab`으로 후처리 합성 없이 그대로 20초 녹화했습니다(사람이 아닌 실시간 반응형 봇 입력임을 인게임 HUD 우측 상단 `INPUT: REAL-TIME REACTIVE OS BOT` 배지에 명시).
+- **영상 파일**: [`docs/media/Proto_00_Demo_20s.mp4`](media/Proto_00_Demo_20s.mp4) (`1280×720`, `~30 fps`, `20.00 s`, H.264, `4.74 MB`)
+  > **제작 방식 명시 (100% 실시간 실행·무후처리)**: 실제 UE 5.9 Listen Server 게임 창(`/Game/Maps/L_Phase3_HangarSector?listen -game`)을 띄워 `0.0~6.9s` 구간에는 인게임 `UProtoCutsceneSubsystem`이 `/Game/Cinematics/LS_BossWarden_Encounter` 5컷 시퀀스(단일 `2.39:1` Canvas 레터박스 + OVA 보스 타이틀 플레이트 + AI 동결/무적 게이트)를 실시간 재생하고, `6.9s` 시점에 `SetViewTargetWithBlend(0.45s, VTBlend_Cubic)`로 고정 `-52°` 쿼터뷰로 매끄럽게 전환된 뒤 `6.9~20.0s` 동안 실시간 반응형 OS 입력 봇([`scripts/live_bot_record_20s.py`](../scripts/live_bot_record_20s.py))이 실제 Windows `SendInput`으로 전투를 수행하는 화면을 FFmpeg `gdigrab`으로 후처리 합성 없이 그대로 20초 녹화했습니다.
 - **재현 명령어**:
   ```powershell
   python scripts/live_bot_record_20s.py
   ```
-- **녹화된 실제 인게임 상호작용 (20초 중 실측)**:
-  - 실시간 OS 입력: 비대칭 구르기 `14회`, 빔 사벨(`LMB`) `33회`, 3D 빔 볼트(`RMB`) `28회`
-  - 보스 자율 `! UNBLOCKABLE RED-FLASH SLAM !` 텔레그래프(`460 cm` 1:1 링/채움) 전개 및 반응형 구르기 회피(`STATE: EVADING [52.9% I-FRAME]` + 시안 버니어 잔상)
-  - `UGE_ProtoDamage` 경유 실시간 ES→HP 감소(`ES 200 → 0`, `HP 1000 → 724`), 플레이어 `HEAVY STUN (3.0s)`, 드론 실시간 HP 감소·포이즈 Primed·사망 쓰러짐(`Pitch -68°`) 및 40슬롯 인게임 체력바 풀링
+- **녹화된 실제 인게임 흐름 (20초 중 실측)**:
+  - `0.0~6.9s`: 보스 조우 컷신 5컷(`C1 30mm OTS` → `C2 24mm Low-Angle` → `C3 85mm Mono-Eye Silence Beat` → `C4 26mm Standoff + HEAVY MOBILE UNIT // MECHA WARDEN 타이틀` → `C5 43.46mm Quarter-View Match Pull-Back`)
+  - `6.9~20.0s`: 실시간 OS 입력(비대칭 구르기 `10회`, 빔 사벨 `25회`, 3D 빔 볼트 `21회`), 보스 자율 `! UNBLOCKABLE RED-FLASH SLAM !` 텔레그래프 전개 및 회피, `UGE_ProtoDamage` ES→HP 감소 및 40슬롯 인게임 체력바 풀링
 
 ---
 
@@ -98,7 +98,7 @@
 | 검증 항목 | 결과 | 비고 |
 |---|---|---|
 | `Proto_00Editor` UE 5.9 Win64 빌드 | **PASS (`ExitCode: 0`)** | 5개 C++ 모듈 에러/경고 0건 |
-| UE 5.9 Automation Suite (`Proto_00`) | **12 / 12 PASS** | Phase 1 (4) + Phase 2 (6, 라이브 GAS `UGE_ProtoDamage`/사망/보스/캡슐 히트박스 통합 포함) + Phase 3 (2, 장애물 A*·음성 BFS 단절 검증 포함) |
+| UE 5.9 Automation Suite (`Proto_00`) | **13 / 13 PASS** | Phase 1 (4) + Phase 2 (6) + Phase 3 (2) + Cinematics (1: `CutsceneRuntimeGuardsAndCleanup`) |
 | `scripts/validate_ssot.py` | **8 / 8 PASS** | JSON 4종 자동 검증, JSON↔C++ 48/48 필드 일치, ADR 위반 0건 |
 
 ---
