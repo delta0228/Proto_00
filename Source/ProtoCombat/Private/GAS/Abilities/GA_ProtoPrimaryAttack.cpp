@@ -3,6 +3,7 @@
 #include "GAS/Abilities/GA_ProtoPrimaryAttack.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
+#include "Character/ProtoPlayerCharacter.h"
 #include "Character/ProtoPlayerController.h"
 #include "Combat/ProtoDamageExecution.h"
 #include "Combat/ProtoHitboxLibrary.h"
@@ -156,6 +157,11 @@ void UGA_ProtoPrimaryAttack::ExecuteActiveHitboxSweep()
 		}
 	}
 
+	if (AProtoPlayerCharacter* PlayerChar = Cast<AProtoPlayerCharacter>(Avatar))
+	{
+		PlayerChar->MulticastPlayBeamSlashVFX(AimForward, Spec.RadiusCm);
+	}
+
 	TArray<AActor*> Ignored{ Avatar };
 	TArray<AActor*> HitActors;
 	UProtoHitboxLibrary::EvaluateActorsInHitbox(Avatar, Avatar->GetActorLocation(), AimForward, Spec, Ignored, HitActors);
@@ -164,7 +170,7 @@ void UGA_ProtoPrimaryAttack::ExecuteActiveHitboxSweep()
 	const UProtoAttributeSet* SourceAttrs = SourceASC ? SourceASC->GetSet<UProtoAttributeSet>() : nullptr;
 
 	// Extract base physical damage from SkillData StatModifiers if present
-	float BasePhysDamage = 32.0f;
+	float BasePhysDamage = 80.0f;
 	if (SkillData)
 	{
 		for (const FProtoStatModifier& Mod : SkillData->StatModifiers)

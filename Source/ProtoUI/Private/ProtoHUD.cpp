@@ -14,6 +14,10 @@
 #include "EngineUtils.h"
 #include "GAS/ProtoAttributeSet.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "ProtoGameplayTags.h"
 #include "Telemetry/ProtoTelemetrySubsystem.h"
 #include "Widgets/SProtoTelemetryOverlay.h"
 #include "Widgets/SWeakWidget.h"
@@ -32,6 +36,8 @@ AProtoHUD::AProtoHUD()
 void AProtoHUD::BeginPlay()
 {
 	Super::BeginPlay();
+
+	bBotTelemetryEnabled = FParse::Param(FCommandLine::Get(), TEXT("ProtoBotTelemetry"));
 
 	if (AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController()))
 	{
@@ -58,7 +64,10 @@ void AProtoHUD::DrawHUD()
 
 	RefreshHealthBarPool();
 	DrawPooledHealthBars();
+	DrawBossBannerHUD();
+	DrawPlayerStatusHUD();
 	DrawDeathRecapOverlay();
+	ExportReadOnlyBotStateIfEnabled();
 
 	if (CVarProtoDebugHudSafeZone.GetValueOnGameThread() > 0 && Canvas)
 	{
@@ -88,7 +97,7 @@ void AProtoHUD::RefreshHealthBarPool()
 	for (TActorIterator<AProtoEnemyCharacter> It(World); It && ActiveHealthBarCount < HealthBarPool.Num(); ++It)
 	{
 		AProtoEnemyCharacter* Enemy = *It;
-		if (!IsValid(Enemy))
+		if (!IsValid(Enemy) || Enemy->IsDead())
 		{
 			continue;
 		}
@@ -159,6 +168,308 @@ void AProtoHUD::DrawPooledHealthBars()
 			? FLinearColor(1.0f, 0.82f, 0.12f, 0.95f)
 			: FLinearColor(0.32f, 0.68f, 0.92f, 0.85f);
 		DrawRect(PoiseColor, X, Y + BarH + 1.0f, BarW * Slot.PoiseRatio, 2.0f);
+	}
+}
+
+void AProtoHUD::DrawBossBannerHUD()
+{
+	UWorld* World = GetWorld();
+	if (!Canvas || !World)
+	{
+		return;
+	}
+
+	AProtoBossCharacter* ActiveBoss = nullptr;
+	for (TActorIterator<AProtoBossCharacter> It(World); It; ++It)
+	{
+		if (IsValid(*It) && !(*It)->IsDead())
+		{
+			ActiveBoss = *It;
+			break;
+		}
+	}
+	if (!ActiveBoss)
+	{
+		return;
+	}
+
+	float Hp = 1.0f, MaxHp = 1.0f;
+	if (UAbilitySystemComponent* ASC = ActiveBoss->GetAbilitySystemComponent())
+	{
+		if (const UProtoAttributeSet* Attrs = ASC->GetSet<UProtoAttributeSet>())
+		{
+			Hp = Attrs->GetHealth();
+			MaxHp = FMath::Max(Attrs->GetMaxHealth(), 1.0f);
+		}
+	}
+	const float HpRatio = FMath::Clamp(Hp / MaxHp, 0.0f, 1.0f);
+	float PoiseRatio = 0.0f;
+	bool bHeavyStunned = false;
+	bool bPrimed = false;
+	if (const UProtoPoiseComponent* Poise = ActiveBoss->GetPoiseComponent())
+	{
+		PoiseRatio = Poise->GetHeavyStunRatio();
+		bHeavyStunned = Poise->IsHeavyStunned();
+		bPrimed = Poise->IsPrimed();
+	}
+
+	const float BoxW = 420.0f;
+	const float BoxH = 54.0f;
+	const float BoxX = (Canvas->SizeX - BoxW) * 0.5f;
+	const float BoxY = 16.0f;
+
+	DrawRect(FLinearColor(0.03f, 0.04f, 0.07f, 0.84f), BoxX, BoxY, BoxW, BoxH);
+	DrawLine(BoxX, BoxY, BoxX + BoxW, BoxY, FLinearColor(0.88f, 0.18f, 0.20f, 0.9f), 2.0f);
+
+	const FString Title = FString::Printf(
+		TEXT("BOSS: MECHA WARDEN [PHASE %d]  %.0f / %.0f"),
+		ActiveBoss->GetCurrentPhase(),
+		Hp,
+		MaxHp);
+	DrawText(Title, FLinearColor(0.98f, 0.86f, 0.86f, 1.0f), BoxX + 12.0f, BoxY + 6.0f);
+
+	const float InnerW = BoxW - 24.0f;
+	DrawRect(FLinearColor(0.16f, 0.06f, 0.08f, 0.95f), BoxX + 12.0f, BoxY + 26.0f, InnerW, 12.0f);
+	DrawRect(FLinearColor(0.84f, 0.12f, 0.16f, 0.98f), BoxX + 12.0f, BoxY + 26.0f, InnerW * HpRatio, 12.0f);
+
+	DrawRect(FLinearColor(0.12f, 0.10f, 0.06f, 0.95f), BoxX + 12.0f, BoxY + 41.0f, InnerW, 6.0f);
+	const FLinearColor PoiseCol = bHeavyStunned
+		? FLinearColor(1.0f, 0.86f, 0.10f, 1.0f)
+		: (bPrimed ? FLinearColor(1.0f, 0.58f, 0.08f, 0.98f) : FLinearColor(0.90f, 0.65f, 0.25f, 0.9f));
+	DrawRect(PoiseCol, BoxX + 12.0f, BoxY + 41.0f, InnerW * PoiseRatio, 6.0f);
+
+	if (bHeavyStunned)
+	{
+		DrawRect(FLinearColor(0.75f, 0.45f, 0.02f, 0.88f), BoxX + 50.0f, BoxY + BoxH + 6.0f, BoxW - 100.0f, 22.0f);
+		DrawText(TEXT("HEAVY STUN! POISE BROKEN"), FLinearColor::White, BoxX + 120.0f, BoxY + BoxH + 10.0f);
+	}
+	else if (ActiveBoss->IsActiveAttackUnblockable())
+	{
+		DrawRect(FLinearColor(0.72f, 0.05f, 0.08f, 0.90f), BoxX + 40.0f, BoxY + BoxH + 6.0f, BoxW - 80.0f, 22.0f);
+		DrawText(TEXT("! UNBLOCKABLE RED-FLASH SLAM !"), FLinearColor::White, BoxX + 98.0f, BoxY + BoxH + 10.0f);
+	}
+}
+
+void AProtoHUD::DrawPlayerStatusHUD()
+{
+	if (!Canvas)
+	{
+		return;
+	}
+	const APlayerController* PC = GetOwningPlayerController();
+	const AProtoPlayerCharacter* PlayerChar = PC ? Cast<AProtoPlayerCharacter>(PC->GetPawn()) : nullptr;
+	if (!PlayerChar)
+	{
+		return;
+	}
+
+	float Hp = 1000.0f, MaxHp = 1000.0f, Es = 0.0f, MaxEs = 200.0f, Mana = 200.0f, MaxMana = 200.0f;
+	FString StateStr = TEXT("COMBAT");
+	FLinearColor StateCol(0.68f, 0.78f, 0.86f, 1.0f);
+
+	if (UAbilitySystemComponent* ASC = PlayerChar->GetAbilitySystemComponent())
+	{
+		if (const UProtoAttributeSet* Attrs = ASC->GetSet<UProtoAttributeSet>())
+		{
+			Hp = Attrs->GetHealth();
+			MaxHp = FMath::Max(Attrs->GetMaxHealth(), 1.0f);
+			Es = Attrs->GetEnergyShield();
+			MaxEs = FMath::Max(Attrs->GetMaxEnergyShield(), 1.0f);
+			Mana = Attrs->GetMana();
+			MaxMana = FMath::Max(Attrs->GetMaxMana(), 1.0f);
+		}
+		if (ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Dead))
+		{
+			StateStr = TEXT("DESTROYED");
+			StateCol = FLinearColor(0.95f, 0.22f, 0.22f, 1.0f);
+		}
+		else if (ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_HeavyStun))
+		{
+			StateStr = TEXT("HEAVY STUN (3.0s)");
+			StateCol = FLinearColor(1.0f, 0.72f, 0.12f, 1.0f);
+		}
+		else if (ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading))
+		{
+			StateStr = TEXT("EVADING [52.9% I-FRAME]");
+			StateCol = FLinearColor(0.32f, 0.96f, 0.88f, 1.0f);
+		}
+		else if (ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Sprinting))
+		{
+			StateStr = TEXT("SPRINTING (+50% / 600cm/s)");
+			StateCol = FLinearColor(0.98f, 0.88f, 0.35f, 1.0f);
+		}
+		else if (ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_DodgeRolling))
+		{
+			StateStr = TEXT("DODGE RECOVERY");
+			StateCol = FLinearColor(0.55f, 0.85f, 0.98f, 1.0f);
+		}
+	}
+
+	// Bottom 15% HUD safe-zone panel rendered natively by UE 5.9 Canvas
+	const float PanelW = FMath::Min(880.0f, Canvas->SizeX - 40.0f);
+	const float PanelH = 68.0f;
+	const float PanelX = (Canvas->SizeX - PanelW) * 0.5f;
+	const float PanelY = Canvas->SizeY - PanelH - 14.0f;
+
+	DrawRect(FLinearColor(0.03f, 0.05f, 0.08f, 0.82f), PanelX, PanelY, PanelW, PanelH);
+	DrawLine(PanelX, PanelY, PanelX + PanelW, PanelY, FLinearColor(0.30f, 0.78f, 0.96f, 0.85f), 2.0f);
+
+	DrawText(TEXT("RX-00 MOBILE ARMOR [UE 5.9 LIVE GAS]"), FLinearColor(0.80f, 0.94f, 1.0f, 1.0f), PanelX + 14.0f, PanelY + 7.0f);
+	DrawText(FString::Printf(TEXT("STATE: %s"), *StateStr), StateCol, PanelX + 350.0f, PanelY + 7.0f);
+
+	// HP + ES + Mana bars
+	DrawRect(FLinearColor(0.09f, 0.14f, 0.20f, 0.95f), PanelX + 14.0f, PanelY + 30.0f, 220.0f, 15.0f);
+	DrawRect(FLinearColor(0.16f, 0.78f, 0.68f, 0.95f), PanelX + 14.0f, PanelY + 30.0f, 220.0f * FMath::Clamp(Hp / MaxHp, 0.0f, 1.0f), 15.0f);
+	DrawText(FString::Printf(TEXT("HP %.0f/%.0f"), Hp, MaxHp), FLinearColor(0.02f, 0.05f, 0.08f, 1.0f), PanelX + 68.0f, PanelY + 30.0f);
+
+	DrawRect(FLinearColor(0.09f, 0.14f, 0.22f, 0.95f), PanelX + 244.0f, PanelY + 30.0f, 120.0f, 15.0f);
+	DrawRect(FLinearColor(0.45f, 0.82f, 1.0f, 0.95f), PanelX + 244.0f, PanelY + 30.0f, 120.0f * FMath::Clamp(Es / MaxEs, 0.0f, 1.0f), 15.0f);
+	DrawText(FString::Printf(TEXT("ES %.0f"), Es), FLinearColor(0.02f, 0.05f, 0.08f, 1.0f), PanelX + 278.0f, PanelY + 30.0f);
+
+	DrawRect(FLinearColor(0.09f, 0.14f, 0.22f, 0.95f), PanelX + 374.0f, PanelY + 30.0f, 150.0f, 15.0f);
+	DrawRect(FLinearColor(0.22f, 0.52f, 0.98f, 0.95f), PanelX + 374.0f, PanelY + 30.0f, 150.0f * FMath::Clamp(Mana / MaxMana, 0.0f, 1.0f), 15.0f);
+	DrawText(FString::Printf(TEXT("EN %.0f/%.0f"), Mana, MaxMana), FLinearColor::White, PanelX + 410.0f, PanelY + 30.0f);
+
+	DrawText(TEXT("[WASD] Move  [LMB] Beam Slash  [RMB] 3D Bolt  [SPACE] Dodge/Sprint  [F1] Telemetry"), FLinearColor(0.68f, 0.82f, 0.92f, 0.95f), PanelX + 14.0f, PanelY + 50.0f);
+
+	if (bBotTelemetryEnabled)
+	{
+		DrawRect(FLinearColor(0.05f, 0.10f, 0.16f, 0.82f), Canvas->SizeX - 280.0f, 16.0f, 264.0f, 24.0f);
+		DrawText(TEXT("INPUT: REAL-TIME REACTIVE OS BOT"), FLinearColor(1.0f, 0.84f, 0.25f, 1.0f), Canvas->SizeX - 270.0f, 21.0f);
+	}
+}
+
+void AProtoHUD::ExportReadOnlyBotStateIfEnabled()
+{
+	if (!bBotTelemetryEnabled || !Canvas)
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	APlayerController* PC = GetOwningPlayerController();
+	AProtoPlayerCharacter* PlayerChar = PC ? Cast<AProtoPlayerCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PC || !PlayerChar)
+	{
+		return;
+	}
+
+	const double NowSec = World->GetTimeSeconds();
+	if ((NowSec - LastBotExportTimeSec) < 0.04) // ~25 Hz read-only observation snapshot
+	{
+		return;
+	}
+	LastBotExportTimeSec = NowSec;
+
+	const FVector PPos = PlayerChar->GetActorLocation();
+	FVector2D PScreen = FVector2D::ZeroVector;
+	PC->ProjectWorldLocationToScreen(PPos, PScreen, true);
+
+	float PlayerHp = 1000.0f, PlayerMana = 200.0f;
+	bool bEvading = false, bDodging = false;
+	if (UAbilitySystemComponent* ASC = PlayerChar->GetAbilitySystemComponent())
+	{
+		if (const UProtoAttributeSet* Attrs = ASC->GetSet<UProtoAttributeSet>())
+		{
+			PlayerHp = Attrs->GetHealth();
+			PlayerMana = Attrs->GetMana();
+		}
+		bEvading = ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading);
+		bDodging = ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_DodgeRolling);
+	}
+
+	// Collect nearest live enemies (sorted by distance, top 8)
+	struct FEnemySnap
+	{
+		float Dist;
+		FVector Pos;
+		FVector2D Screen;
+		bool bBoss;
+		bool bAttacking;
+		float Hp;
+	};
+	TArray<FEnemySnap> Enemies;
+	for (TActorIterator<AProtoEnemyCharacter> It(World); It; ++It)
+	{
+		AProtoEnemyCharacter* E = *It;
+		if (!IsValid(E) || E->IsDead())
+		{
+			continue;
+		}
+		FEnemySnap S;
+		S.Pos = E->GetActorLocation();
+		S.Dist = FVector::Dist2D(PPos, S.Pos);
+		PC->ProjectWorldLocationToScreen(S.Pos + FVector(0, 0, 50), S.Screen, true);
+		const AProtoBossCharacter* Boss = Cast<AProtoBossCharacter>(E);
+		S.bBoss = (Boss != nullptr);
+		S.bAttacking = Boss && Boss->IsAttackInProgress();
+		S.Hp = 100.0f;
+		if (UAbilitySystemComponent* EASC = E->GetAbilitySystemComponent())
+		{
+			if (const UProtoAttributeSet* EAttrs = EASC->GetSet<UProtoAttributeSet>())
+			{
+				S.Hp = EAttrs->GetHealth();
+			}
+		}
+		Enemies.Add(S);
+	}
+	Enemies.Sort([](const FEnemySnap& A, const FEnemySnap& B) { return A.Dist < B.Dist; });
+	if (Enemies.Num() > 8)
+	{
+		Enemies.SetNum(8);
+	}
+
+	// Collect active Boss Telegraphs
+	FString TeleJson = TEXT("[]");
+	TArray<FString> TeleItems;
+	for (TActorIterator<AProtoTelegraphActor> It(World); It; ++It)
+	{
+		AProtoTelegraphActor* T = *It;
+		if (!IsValid(T))
+		{
+			continue;
+		}
+		const FVector TLoc = T->GetActorLocation();
+		const float Rad = T->GetHitboxSpec().RadiusCm;
+		const float DistP = FVector::Dist2D(PPos, TLoc);
+		TeleItems.Add(FString::Printf(
+			TEXT("{\"x\":%.1f,\"y\":%.1f,\"r\":%.1f,\"prog\":%.3f,\"dist\":%.1f,\"inside\":%s}"),
+			TLoc.X, TLoc.Y, Rad, T->GetNormalizedProgress(), DistP,
+			(DistP <= Rad + 45.0f) ? TEXT("true") : TEXT("false")));
+	}
+	if (TeleItems.Num() > 0)
+	{
+		TeleJson = TEXT("[") + FString::Join(TeleItems, TEXT(",")) + TEXT("]");
+	}
+
+	TArray<FString> EnemyItems;
+	for (const FEnemySnap& S : Enemies)
+	{
+		EnemyItems.Add(FString::Printf(
+			TEXT("{\"x\":%.1f,\"y\":%.1f,\"sx\":%.1f,\"sy\":%.1f,\"dist\":%.1f,\"boss\":%s,\"atk\":%s,\"hp\":%.1f}"),
+			S.Pos.X, S.Pos.Y, S.Screen.X, S.Screen.Y, S.Dist,
+			S.bBoss ? TEXT("true") : TEXT("false"),
+			S.bAttacking ? TEXT("true") : TEXT("false"),
+			S.Hp));
+	}
+	const FString EnemyJson = TEXT("[") + FString::Join(EnemyItems, TEXT(",")) + TEXT("]");
+
+	const FString Payload = FString::Printf(
+		TEXT("{\"t\":%.3f,\"w\":%d,\"h\":%d,\"px\":%.1f,\"py\":%.1f,\"psx\":%.1f,\"psy\":%.1f,\"hp\":%.1f,\"mana\":%.1f,\"evading\":%s,\"dodging\":%s,\"dead\":%s,\"enemies\":%s,\"telegraphs\":%s}"),
+		NowSec,
+		Canvas->SizeX, Canvas->SizeY,
+		PPos.X, PPos.Y, PScreen.X, PScreen.Y,
+		PlayerHp, PlayerMana,
+		bEvading ? TEXT("true") : TEXT("false"),
+		bDodging ? TEXT("true") : TEXT("false"),
+		PlayerChar->IsDead() ? TEXT("true") : TEXT("false"),
+		*EnemyJson,
+		*TeleJson);
+
+	const FString OutPath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("LiveBotState.json"));
+	const FString TmpPath = OutPath + TEXT(".tmp");
+	if (FFileHelper::SaveStringToFile(Payload, *TmpPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		IFileManager::Get().Move(*OutPath, *TmpPath, true, true, false, true);
 	}
 }
 

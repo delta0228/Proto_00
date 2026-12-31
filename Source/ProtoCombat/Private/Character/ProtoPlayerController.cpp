@@ -76,6 +76,7 @@ void AProtoPlayerController::SetupInputComponent()
 		{
 			InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AProtoPlayerController::HandlePrimaryAttackStarted);
 		}
+		InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AProtoPlayerController::HandleSecondaryAttackStarted);
 	}
 }
 
@@ -169,6 +170,19 @@ void AProtoPlayerController::ServerSetCombatAimDirection_Implementation(FVector_
 	}
 }
 
+void AProtoPlayerController::ServerFireSecondaryProjectile_Implementation(FVector_NetQuantizeNormal AimDir)
+{
+	const FVector FlatDir = FVector(AimDir.X, AimDir.Y, 0.0).GetSafeNormal();
+	if (!FlatDir.IsNearlyZero())
+	{
+		ServerAuthoritativeAimDir = FlatDir;
+	}
+	if (AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn()))
+	{
+		ProtoChar->FireSecondaryBeamBolt(GetAuthoritativeAimForward());
+	}
+}
+
 void AProtoPlayerController::HandleMoveInput(const FInputActionValue& Value)
 {
 	APawn* ControlledPawn = GetPawn();
@@ -254,6 +268,37 @@ void AProtoPlayerController::HandlePrimaryAttackStarted()
 	if (UProtoAbilitySystemComponent* ASC = Cast<UProtoAbilitySystemComponent>(ProtoChar->GetAbilitySystemComponent()))
 	{
 		ASC->TryActivateOrBufferAbilityByTag(ProtoGameplayTags::Ability_Combat_Primary, EProtoCancelPriority::Combo);
+	}
+}
+
+void AProtoPlayerController::HandleSecondaryAttackStarted()
+{
+	AProtoPlayerCharacter* ProtoChar = Cast<AProtoPlayerCharacter>(GetPawn());
+	if (!ProtoChar || ProtoChar->IsDead())
+	{
+		return;
+	}
+
+	FVector FireDir = GetAuthoritativeAimForward();
+	const FProtoAimResult Aim = QueryCurrentAim(EProtoTargetingPlane::CursorPlane);
+	if (Aim.bValid)
+	{
+		FVector FlatDir = Aim.AimWorldPoint - ProtoChar->GetActorLocation();
+		FlatDir.Z = 0.0;
+		if (FlatDir.Normalize())
+		{
+			FireDir = FlatDir;
+			ServerAuthoritativeAimDir = FlatDir;
+		}
+	}
+
+	if (HasAuthority())
+	{
+		ProtoChar->FireSecondaryBeamBolt(FireDir);
+	}
+	else
+	{
+		ServerFireSecondaryProjectile(FireDir);
 	}
 }
 

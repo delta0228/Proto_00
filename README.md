@@ -5,7 +5,7 @@
 
 - **전체 진행 현황 보고서**: [`docs/PROGRESS.md`](docs/PROGRESS.md)
 - **통합 실행 설계서 (Phase 1–3)**: [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md)
-- **20초 UE 5.9 실시간 렌더링 데모**: [`docs/media/Proto_00_Demo_20s.mp4`](docs/media/Proto_00_Demo_20s.mp4)
+- **20초 UE 5.9 실시간 게임플레이 녹화 영상 (반응형 OS 봇 입력 · 무후처리)**: [`docs/media/Proto_00_Demo_20s.mp4`](docs/media/Proto_00_Demo_20s.mp4)
 
 ---
 
@@ -33,8 +33,7 @@ Proto_00/
 │   ├── sync_data_json.py           # JSON Schema 검증 → UE 5.9 UDataAsset 자동 반영 + 라운드트립 검증
 │   ├── ue5_phase1_setup.py         # Phase 1 OVA 머티리얼, WASD IMC, 블루프린트, L_Phase1_Greybox 자동 조립
 │   ├── ue5_phase3_setup.py         # Phase 2B/3 마스터 셰이더, 보스/투사체 BP, L_Phase3_HangarSector 자동 조립
-│   ├── ue5_render_demo_20s.py      # UE 5.9 20초(480프레임 @ 24fps) 데모 프레임 렌더러
-│   └── build_demo_mp4.py           # 동기화 OVA SFX 합성 및 H.264/AAC MP4 인코더
+│   └── live_bot_record_20s.py      # 실제 UE 5.9 Listen Server 실행 + 실시간 반응형 OS 입력 봇 + FFmpeg gdigrab 20초 녹화
 └── docs/
     ├── MASTER_SPEC.md              # 확정 SSOT 설계서 원문
     ├── RULES.md                    # ADR Lock 확정값 및 금지 기술 목록

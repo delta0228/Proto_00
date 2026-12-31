@@ -78,20 +78,18 @@
 
 ---
 
-## 4. 20초 UE 5.9 실시간 렌더링 데모 영상
+## 4. 20초 UE 5.9 실시간 게임플레이 녹화 영상 (후처리 합성 없음)
 
-- **영상 파일**: [`docs/media/Proto_00_Demo_20s.mp4`](media/Proto_00_Demo_20s.mp4) (`1280×720`, `24 fps`, `20.00 s`, H.264 + AAC 192kbps, `10.64 MB`)
-  > **제작 방식 명시**: 3D 씬 480프레임은 UE 5.9(`L_Phase3_HangarSector`)에서 직접 렌더링되었으나, 액터 동선·공격 연출은 PIE 실시간 입력이 아닌 Python 스크립트 코레오그래피(`scripts/ue5_render_demo_20s.py`)이며 HUD와 SFX는 `scripts/build_demo_mp4.py`(FFmpeg)에서 후처리 합성된 쇼케이스 영상입니다. 실플레이 검증은 UE 5.9 PIE에서 별도 진행합니다.
-- **재현 스크립트**:
-  1. 프레임 렌더링: [`scripts/ue5_render_demo_20s.py`](../scripts/ue5_render_demo_20s.py) (`UnrealEditor-Cmd.exe`에서 `L_Phase3_HangarSector` 480프레임 캡처)
-  2. SFX 합성 & MP4 인코딩: [`scripts/build_demo_mp4.py`](../scripts/build_demo_mp4.py) (동기화 80s OVA SFX + 보스 붉은 섬광 `-8 dB` Sidechain Ducking + 하단 15% OVA HUD 합성)
-- **포함된 시연 구간**:
-  - `0.0–4.0s`: `16×16` ISM 격납고 진입 및 RVO 드론 전개
-  - `4.0–5.4s`: 비대칭 회피 구르기 (`D = 4.6 m`, 버니어 부스터 잔상, `52.9%` `Evading`)
-  - `5.4–8.6s`: 빔 사벨 연속 참격 + 3D 탄도 빔 볼트 + OVA 스타버스트 드론 격파
-  - `8.6–11.1s`: 보스 붉은 섬광 방어불가 텔레그래프(`460 cm` SSoT) → 회피 탈출 → 슬램 충격파 & `≤ 8 cm` 쉐이크
-  - `11.1–14.5s`: 반격 콤보 → 포이즈 파괴(**Heavy Stun**) & **2페이즈 어깨 장갑 파손 분리**
-  - `14.5–20.0s`: **`300 cm` Clear Radius** 플라즈마 장판 돌파 & 50기 스트레스 대치 피날레
+- **영상 파일**: [`docs/media/Proto_00_Demo_20s.mp4`](media/Proto_00_Demo_20s.mp4) (`1280×720`, `~30 fps`, `20.00 s`, H.264, `6.78 MB`)
+  > **제작 방식 명시 (100% 실시간 실행·무후처리)**: 실제 UE 5.9 Listen Server 게임 창(`/Game/Maps/L_Phase3_HangarSector?listen -game`)을 띄워 C++ 게임플레이(GAS `UGE_ProtoDamage`, AI 토큰·공격·RVO·NavMesh, 적 사망, 보스 자율 붉은 섬광 텔레그래프, 비대칭 회피 구르기, 인게임 `AProtoHUD`)를 그대로 구동하고, 실시간 반응형 OS 입력 봇([`scripts/live_bot_record_20s.py`](../scripts/live_bot_record_20s.py))이 매 순간 화면 상태(`Saved/LiveBotState.json`)를 읽어 실제 Windows `SendInput` 키보드(`WASD`/`Space`/`F1`)·마우스(`LMB`/`RMB`/커서) 입력을 보내는 화면을 FFmpeg `gdigrab`으로 후처리 합성 없이 그대로 20초 녹화했습니다(사람이 아닌 실시간 반응형 봇 입력임을 인게임 HUD 우측 상단 `INPUT: REAL-TIME REACTIVE OS BOT` 배지에 명시).
+- **재현 명령어**:
+  ```powershell
+  python scripts/live_bot_record_20s.py
+  ```
+- **녹화된 실제 인게임 상호작용 (20초 중 실측)**:
+  - 실시간 OS 입력: 비대칭 구르기 `14회`, 빔 사벨(`LMB`) `33회`, 3D 빔 볼트(`RMB`) `28회`
+  - 보스 자율 `! UNBLOCKABLE RED-FLASH SLAM !` 텔레그래프(`460 cm` 1:1 링/채움) 전개 및 반응형 구르기 회피(`STATE: EVADING [52.9% I-FRAME]` + 시안 버니어 잔상)
+  - `UGE_ProtoDamage` 경유 실시간 ES→HP 감소(`ES 200 → 0`, `HP 1000 → 724`), 플레이어 `HEAVY STUN (3.0s)`, 드론 실시간 HP 감소·포이즈 Primed·사망 쓰러짐(`Pitch -68°`) 및 40슬롯 인게임 체력바 풀링
 
 ---
 

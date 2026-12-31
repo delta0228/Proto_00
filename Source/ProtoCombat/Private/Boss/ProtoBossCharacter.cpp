@@ -9,12 +9,16 @@
 #include "Combat/ProtoPoiseComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
 #include "GAS/ProtoAttributeSet.h"
+#include "Materials/MaterialInterface.h"
 #include "ProtoGameplayTags.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 AProtoTelegraphActor::AProtoTelegraphActor()
 {
@@ -27,6 +31,40 @@ AProtoTelegraphActor::AProtoTelegraphActor()
 	TelegraphDecal = CreateDefaultSubobject<UDecalComponent>(TEXT("TelegraphDecal"));
 	TelegraphDecal->SetupAttachment(Root);
 	TelegraphDecal->SetRelativeRotation(FRotator(-90.0f, 0.0f, 0.0f));
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RedGlowMat(TEXT("/Game/Materials/OVA/MI_OVA_SensorRed.MI_OVA_SensorRed"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ClearPlasmaMat(TEXT("/Game/Materials/OVA/M_Master_ClearRadiusEffect.M_Master_ClearRadiusEffect"));
+
+	OuterPerimeterMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("OuterPerimeterMesh"));
+	OuterPerimeterMesh->SetupAttachment(Root);
+	OuterPerimeterMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	OuterPerimeterMesh->SetCastShadow(false);
+	OuterPerimeterMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 4.0f));
+
+	InnerFillMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("InnerFillMesh"));
+	InnerFillMesh->SetupAttachment(Root);
+	InnerFillMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	InnerFillMesh->SetCastShadow(false);
+	InnerFillMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 8.0f));
+
+	if (CylFinder.Succeeded())
+	{
+		OuterPerimeterMesh->SetStaticMesh(CylFinder.Object);
+		InnerFillMesh->SetStaticMesh(CylFinder.Object);
+	}
+	if (ClearPlasmaMat.Succeeded())
+	{
+		OuterPerimeterMesh->SetMaterial(0, ClearPlasmaMat.Object);
+	}
+	else if (RedGlowMat.Succeeded())
+	{
+		OuterPerimeterMesh->SetMaterial(0, RedGlowMat.Object);
+	}
+	if (RedGlowMat.Succeeded())
+	{
+		InnerFillMesh->SetMaterial(0, RedGlowMat.Object);
+	}
 }
 
 void AProtoTelegraphActor::InitializeFromSpec(const UDA_BossAttackSpec* InSpec)
@@ -40,7 +78,10 @@ void AProtoTelegraphActor::InitializeFromSpec(const UDA_BossAttackSpec* InSpec)
 	ElapsedSec = 0.0f;
 	bUnblockable = InSpec->bIsUnblockable;
 
-	// Sync decal bounds strictly 1:1 with FProtoHitboxSpec (0 cm discrepancy)
+	const float R = FMath::Max(CachedSpec.RadiusCm, 40.0f);
+	// Cylinder BasicShape has diameter 100 cm (radius 50 cm), so scale = RadiusCm / 50.0f = exact 1:1 hitbox match!
+	const float OuterScaleXY = R / 50.0f;
+
 	if (TelegraphDecal)
 	{
 		if (CachedSpec.Shape == EProtoHitboxShape::LineBox)
@@ -49,18 +90,36 @@ void AProtoTelegraphActor::InitializeFromSpec(const UDA_BossAttackSpec* InSpec)
 		}
 		else
 		{
-			const float R = FMath::Max(CachedSpec.RadiusCm, 10.0f);
 			TelegraphDecal->DecalSize = FVector(120.0f, R, R);
 		}
 	}
 
-	SetLifeSpan(TotalWindupSec + 0.15f);
+	if (OuterPerimeterMesh)
+	{
+		OuterPerimeterMesh->SetRelativeScale3D(FVector(OuterScaleXY, OuterScaleXY, 0.04f));
+	}
+	if (InnerFillMesh)
+	{
+		InnerFillMesh->SetRelativeScale3D(FVector(0.15f, 0.15f, 0.05f));
+	}
+
+	SetLifeSpan(TotalWindupSec + 0.18f);
 }
 
 void AProtoTelegraphActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	ElapsedSec += DeltaTime;
+
+	if (InnerFillMesh)
+	{
+		const float R = FMath::Max(CachedSpec.RadiusCm, 40.0f);
+		const float Progress = GetNormalizedProgress();
+		const float CurScaleXY = FMath::Max(0.15f, (R / 50.0f) * Progress);
+		// Slight vertical flare right at impact (Progress >= 0.98)
+		const float ScaleZ = (Progress >= 0.98f) ? 0.35f : 0.05f;
+		InnerFillMesh->SetRelativeScale3D(FVector(CurScaleXY, CurScaleXY, ScaleZ));
+	}
 }
 
 float AProtoTelegraphActor::GetNormalizedProgress() const
@@ -91,7 +150,7 @@ AProtoBossCharacter::AProtoBossCharacter()
 	if (PoiseComponent)
 	{
 		PoiseComponent->EntityTier = EProtoPoiseEntityTier::Boss;
-		PoiseComponent->BaseHeavyStunThreshold = 500.0f;
+		PoiseComponent->BaseHeavyStunThreshold = 260.0f;
 	}
 }
 
@@ -101,9 +160,9 @@ void AProtoBossCharacter::BeginPlay()
 
 	if (HasAuthority() && AttributeSet)
 	{
-		AttributeSet->InitMaxHealth(2500.0f);
-		AttributeSet->InitHealth(2500.0f);
-		AttributeSet->InitArmour(120.0f);
+		AttributeSet->InitMaxHealth(1200.0f);
+		AttributeSet->InitHealth(1200.0f);
+		AttributeSet->InitArmour(80.0f);
 	}
 }
 
@@ -170,7 +229,6 @@ const UDA_BossAttackSpec* AProtoBossCharacter::PickNextAttackSpec()
 		}
 	}
 
-	// Synthesize a valid default SSOT spec if BP has not assigned DataAssets yet
 	if (!FallbackAttackSpec)
 	{
 		FallbackAttackSpec = NewObject<UDA_BossAttackSpec>(this, TEXT("RuntimeFallbackBossSlam"));
@@ -180,7 +238,7 @@ const UDA_BossAttackSpec* AProtoBossCharacter::PickNextAttackSpec()
 		FallbackAttackSpec->HitboxSpec.DamageCategory = EProtoDamageCategory::Slam;
 		FallbackAttackSpec->HitboxSpec.RadiusCm = 460.0f;
 		FallbackAttackSpec->HitboxSpec.CollisionChannel = FName(TEXT("ECC_BossHitbox"));
-		FallbackAttackSpec->WindupSec = 1.10f;
+		FallbackAttackSpec->WindupSec = 1.25f;
 		FallbackAttackSpec->ActiveSec = 0.15f;
 		FallbackAttackSpec->RecoverySec = 0.65f;
 		FallbackAttackSpec->bIsUnblockable = true;
@@ -243,9 +301,12 @@ void AProtoBossCharacter::StartBossAttack(const UDA_BossAttackSpec* AttackSpec)
 			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 			const FVector Right2D(-LockedAttackForward.Y, LockedAttackForward.X, 0.0);
-			const FVector SpawnLoc = LockedAttackOrigin
-				+ LockedAttackForward * AttackSpec->HitboxSpec.OffsetCm.X
-				+ Right2D * AttackSpec->HitboxSpec.OffsetCm.Y;
+			// Place telegraph strictly on hangar floor plane (Z = floor height)
+			const float FloorZ = LockedAttackOrigin.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			const FVector SpawnLoc(
+				LockedAttackOrigin.X + LockedAttackForward.X * AttackSpec->HitboxSpec.OffsetCm.X + Right2D.X * AttackSpec->HitboxSpec.OffsetCm.Y,
+				LockedAttackOrigin.Y + LockedAttackForward.Y * AttackSpec->HitboxSpec.OffsetCm.X + Right2D.Y * AttackSpec->HitboxSpec.OffsetCm.Y,
+				FloorZ);
 			ActiveTelegraph = World->SpawnActor<AProtoTelegraphActor>(
 				TelegraphActorClass,
 				SpawnLoc,
@@ -340,6 +401,19 @@ void AProtoBossCharacter::HandleServerDeath()
 	Super::HandleServerDeath();
 }
 
+void AProtoBossCharacter::DetachDestructibleShoulderVisuals()
+{
+	TArray<UStaticMeshComponent*> MeshComps;
+	GetComponents<UStaticMeshComponent>(MeshComps);
+	for (UStaticMeshComponent* Comp : MeshComps)
+	{
+		if (Comp && Comp->GetName().Contains(TEXT("Boss_Shoulder")))
+		{
+			Comp->SetVisibility(false, true);
+		}
+	}
+}
+
 void AProtoBossCharacter::CheckPhaseTransition()
 {
 	if (!HasAuthority() || CurrentPhase >= 2 || !AttributeSet)
@@ -352,6 +426,7 @@ void AProtoBossCharacter::CheckPhaseTransition()
 	{
 		CurrentPhase = 2;
 		bDestructiblePartsDetached = true;
+		DetachDestructibleShoulderVisuals();
 		if (AbilitySystemComponent)
 		{
 			AbilitySystemComponent->SetReplicatedStateTag(ProtoGameplayTags::State_Boss_Phase2, true);

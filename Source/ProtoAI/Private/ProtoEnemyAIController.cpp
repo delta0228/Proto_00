@@ -117,7 +117,9 @@ void AProtoEnemyAIController::Tick(float DeltaTime)
 	const float DistToPlayer = FVector::Dist2D(ControlledPawn->GetActorLocation(), TargetLoc);
 	UpdateSignificanceTickRate(DistToPlayer);
 
-	if (DistToPlayer > UCombatTokenSubsystem::SignificanceSlowdownDistCm * 1.4f)
+	// Keep distant corridor bays idle until the player approaches within tactical aggro radius (1350 cm)
+	const float AggroRadiusCm = bIsBossUnit ? 2200.0f : 1350.0f;
+	if (DistToPlayer > AggroRadiusCm)
 	{
 		CurrentState = EProtoEnemyAIState::Idle;
 		ReleaseHeldToken(World);

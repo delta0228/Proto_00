@@ -9,10 +9,12 @@
 #include "ProtoBossCharacter.generated.h"
 
 class UDecalComponent;
+class UStaticMeshComponent;
 
 /**
  * Single Source of Truth Boss Telegraph Actor (EXECUTION_PLAN.md 2.3).
- * Derives its scale, angle, and fill duration strictly from UDA_BossAttackSpec / FProtoHitboxSpec.
+ * Derives its scale, angle, and fill duration strictly 1:1 from UDA_BossAttackSpec / FProtoHitboxSpec,
+ * rendering both an outer perimeter ring and a real-time expanding inner fill disc directly inside UE 5.9.
  */
 UCLASS()
 class PROTOCOMBAT_API AProtoTelegraphActor : public AActor
@@ -30,8 +32,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Boss|Telegraph")
 	float GetNormalizedProgress() const;
 
+	UFUNCTION(BlueprintCallable, Category = "Proto|Boss|Telegraph")
+	const FProtoHitboxSpec& GetHitboxSpec() const { return CachedSpec; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Boss|Telegraph")
+	bool IsUnblockable() const { return bUnblockable; }
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Boss|Telegraph")
 	TObjectPtr<UDecalComponent> TelegraphDecal;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Boss|Telegraph")
+	TObjectPtr<UStaticMeshComponent> OuterPerimeterMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Boss|Telegraph")
+	TObjectPtr<UStaticMeshComponent> InnerFillMesh;
 
 private:
 	FProtoHitboxSpec CachedSpec;
@@ -48,7 +62,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnProtoBossUnblockableFlash, float,
  * - Server-authoritative autonomous attack scheduler (Phase 1 & Phase 2 attack pools)
  * - Routes all damage through GAS UGE_ProtoDamage -> UProtoDamageExecution
  * - Poise EntityTier = Boss (Primed 70%, HeavyStun 6.0s, max 3 Freeze/Electrocute consumes)
- * - HP <= 50% triggers Phase 2 transition + destructible sub-part detach.
+ * - HP <= 50% triggers Phase 2 transition + live destructible shoulder armor detach.
  */
 UCLASS()
 class PROTOCOMBAT_API AProtoBossCharacter : public AProtoEnemyCharacter
@@ -79,6 +93,9 @@ public:
 	bool IsAttackInProgress() const { return ActiveAttackSpec != nullptr; }
 
 	UFUNCTION(BlueprintCallable, Category = "Proto|Boss")
+	bool IsActiveAttackUnblockable() const { return ActiveAttackSpec != nullptr && ActiveAttackSpec->bIsUnblockable; }
+
+	UFUNCTION(BlueprintCallable, Category = "Proto|Boss")
 	bool AreDestructiblePartsDetached() const { return bDestructiblePartsDetached; }
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss")
@@ -94,7 +111,7 @@ public:
 	float BossAggroRangeCm = 2200.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Boss")
-	float InterAttackCooldownSec = 1.2f;
+	float InterAttackCooldownSec = 1.6f;
 
 	UPROPERTY(BlueprintAssignable, Category = "Proto|Boss")
 	FOnProtoBossPhaseChanged OnBossPhaseChanged;
@@ -106,6 +123,7 @@ private:
 	void OnBossWindupFinished();
 	AActor* FindNearestLivePlayer() const;
 	const UDA_BossAttackSpec* PickNextAttackSpec();
+	void DetachDestructibleShoulderVisuals();
 
 	UPROPERTY(Transient)
 	TObjectPtr<const UDA_BossAttackSpec> ActiveAttackSpec;

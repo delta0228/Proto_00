@@ -10,11 +10,13 @@
 
 class USpringArmComponent;
 class UCameraComponent;
+class UStaticMeshComponent;
 class UProtoCameraRigComponent;
 class UProtoAimTargetingComponent;
 class UProtoCharacterMovementComponent;
 class UProtoPoiseComponent;
 class UGameplayAbility;
+class AProtoProjectile;
 
 /**
  * Player character (Server Auth + Client Predict).
@@ -30,6 +32,7 @@ public:
 	explicit AProtoPlayerCharacter(const FObjectInitializer& ObjectInitializer);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void Tick(float DeltaTime) override;
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void OnRep_PlayerState() override;
@@ -67,6 +70,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
 	bool IsDead() const { return bIsDead; }
 
+	/** Native in-engine UE 5.9 beam slash arc flash triggered by UGA_ProtoPrimaryAttack. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayBeamSlashVFX(FVector_NetQuantizeNormal AimDir, float RadiusCm);
+
+	/** Spawns a live 3D ballistic beam bolt (GravityScale=0.35) along AimDir on authority. */
+	UFUNCTION(BlueprintCallable, Category = "Proto|Combat")
+	bool FireSecondaryBeamBolt(const FVector& AimDir);
+
 protected:
 	void InitializeAbilityActorInfo();
 	void GrantDefaultPhase1Abilities();
@@ -87,8 +98,19 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|Combat")
 	TObjectPtr<UProtoPoiseComponent> PoiseComponent;
 
+	/** Native in-engine glowing cyan vernier streak shown strictly during State.Combat.Evading. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|VFX")
+	TObjectPtr<UStaticMeshComponent> EvadeThrusterMesh;
+
+	/** Native in-engine glowing cyan beam slash crescent flashed during Primary Attack active frames. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Proto|VFX")
+	TObjectPtr<UStaticMeshComponent> BeamSlashArcMesh;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|GAS")
 	TArray<TSubclassOf<UGameplayAbility>> DefaultPhase1Abilities;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Combat")
+	TSubclassOf<AProtoProjectile> SecondaryProjectileClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Proto|Combat")
 	float RespawnDelaySec = 3.0f;
@@ -99,6 +121,9 @@ private:
 	TArray<FProtoDamageLogEntry> DamageRecapLog;
 	FTimerHandle RespawnTimerHandle;
 	FVector InitialSpawnLocation = FVector::ZeroVector;
+	float BeamSlashVisualRemainingSec = 0.0f;
+	float BeamSlashBaseYaw = 0.0f;
+	double LastSecondaryBoltTimeSec = -10.0;
 
 	UPROPERTY(Replicated)
 	bool bIsDead = false;

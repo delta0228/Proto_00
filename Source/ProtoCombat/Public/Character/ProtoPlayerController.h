@@ -47,6 +47,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerSetCombatAimDirection(FVector_NetQuantizeNormal AimDir);
 
+	/** Reliable client->server secondary 3D ballistic beam bolt trigger (RMB). */
+	UFUNCTION(Server, Reliable)
+	void ServerFireSecondaryProjectile(FVector_NetQuantizeNormal AimDir);
+
 	FOnProtoToggleTelemetry OnToggleTelemetryDelegate;
 
 	/** Console helpers for quick Phase 1 2-player Listen Server testing (P1-01). */
@@ -77,6 +81,7 @@ private:
 	void HandleDodgeSprintStarted();
 	void HandleDodgeSprintReleased();
 	void HandlePrimaryAttackStarted();
+	void HandleSecondaryAttackStarted();
 	void HandleToggleTelemetry();
 	void UpdateCharacterAimRotation(float DeltaTime);
 

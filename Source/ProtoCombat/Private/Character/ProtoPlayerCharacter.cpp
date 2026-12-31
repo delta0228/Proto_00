@@ -6,7 +6,10 @@
 #include "Camera/ProtoCameraRigComponent.h"
 #include "Character/ProtoPlayerState.h"
 #include "Combat/ProtoPoiseComponent.h"
+#include "Combat/ProtoProjectile.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GAS/Abilities/GA_ProtoDodgeRoll.h"
@@ -14,16 +17,19 @@
 #include "GAS/Abilities/GA_ProtoSprint.h"
 #include "GAS/ProtoAbilitySystemComponent.h"
 #include "GAS/ProtoAttributeSet.h"
+#include "Materials/MaterialInterface.h"
 #include "Movement/ProtoCharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "ProtoCoreTypes.h"
 #include "ProtoGameplayTags.h"
 #include "Targeting/ProtoAimTargetingComponent.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 AProtoPlayerCharacter::AProtoPlayerCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UProtoCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
+	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 	SetReplicateMovement(true);
 
@@ -53,15 +59,157 @@ AProtoPlayerCharacter::AProtoPlayerCharacter(const FObjectInitializer& ObjectIni
 	PoiseComponent = CreateDefaultSubobject<UProtoPoiseComponent>(TEXT("PoiseComponent"));
 	PoiseComponent->EntityTier = EProtoPoiseEntityTier::Player;
 
+	// Real in-engine UE 5.9 VFX meshes (Evade Vernier Streak + Beam Slash Arc)
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CyanBeamMat(TEXT("/Game/Materials/OVA/MI_OVA_BeamCyan.MI_OVA_BeamCyan"));
+
+	EvadeThrusterMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EvadeThrusterMesh"));
+	EvadeThrusterMesh->SetupAttachment(RootComponent);
+	EvadeThrusterMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	EvadeThrusterMesh->SetCastShadow(false);
+	EvadeThrusterMesh->SetRelativeLocation(FVector(-95.0f, 0.0f, 12.0f));
+	EvadeThrusterMesh->SetRelativeScale3D(FVector(1.8f, 0.22f, 0.14f));
+	EvadeThrusterMesh->SetVisibility(false);
+
+	BeamSlashArcMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BeamSlashArcMesh"));
+	BeamSlashArcMesh->SetupAttachment(RootComponent);
+	BeamSlashArcMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BeamSlashArcMesh->SetCastShadow(false);
+	BeamSlashArcMesh->SetRelativeLocation(FVector(125.0f, 0.0f, 18.0f));
+	BeamSlashArcMesh->SetRelativeScale3D(FVector(0.28f, 2.2f, 0.08f));
+	BeamSlashArcMesh->SetVisibility(false);
+
+	if (CubeFinder.Succeeded())
+	{
+		EvadeThrusterMesh->SetStaticMesh(CubeFinder.Object);
+		BeamSlashArcMesh->SetStaticMesh(CubeFinder.Object);
+	}
+	if (CyanBeamMat.Succeeded())
+	{
+		EvadeThrusterMesh->SetMaterial(0, CyanBeamMat.Object);
+		BeamSlashArcMesh->SetMaterial(0, CyanBeamMat.Object);
+	}
+
 	DefaultPhase1Abilities.Add(UGA_ProtoDodgeRoll::StaticClass());
 	DefaultPhase1Abilities.Add(UGA_ProtoSprint::StaticClass());
 	DefaultPhase1Abilities.Add(UGA_ProtoPrimaryAttack::StaticClass());
+	SecondaryProjectileClass = AProtoProjectile::StaticClass();
 }
 
 void AProtoPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AProtoPlayerCharacter, bIsDead);
+}
+
+void AProtoPlayerCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	// 1. Live in-engine Evade Vernier Thruster visibility synced directly to GAS State.Combat.Evading
+	if (EvadeThrusterMesh)
+	{
+		const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+		const bool bEvading = ASC && ASC->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Evading);
+		EvadeThrusterMesh->SetVisibility(bEvading);
+	}
+
+	// 2. Live in-engine Beam Slash Arc sweep animation
+	if (BeamSlashArcMesh && BeamSlashVisualRemainingSec > 0.0f)
+	{
+		BeamSlashVisualRemainingSec = FMath::Max(0.0f, BeamSlashVisualRemainingSec - DeltaTime);
+		if (BeamSlashVisualRemainingSec <= 0.0f)
+		{
+			BeamSlashArcMesh->SetVisibility(false);
+		}
+		else
+		{
+			const float U = 1.0f - (BeamSlashVisualRemainingSec / 0.18f);
+			const float SweepYaw = FMath::Lerp(-55.0f, 55.0f, U);
+			const FRotator RelRot(0.0f, SweepYaw, 0.0f);
+			const FVector RelDir = RelRot.Vector();
+			BeamSlashArcMesh->SetRelativeLocation(RelDir * 135.0f + FVector(0.0f, 0.0f, 20.0f));
+			BeamSlashArcMesh->SetRelativeRotation(RelRot);
+		}
+	}
+
+	// 3. Server passive energy/mana regeneration so extended live combat stays fluid
+	if (HasAuthority() && !bIsDead)
+	{
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+		{
+			if (UProtoAttributeSet* Attrs = const_cast<UProtoAttributeSet*>(ASC->GetSet<UProtoAttributeSet>()))
+			{
+				if (Attrs->GetMana() < Attrs->GetMaxMana())
+				{
+					Attrs->SetMana(FMath::Min(Attrs->GetMaxMana(), Attrs->GetMana() + 18.0f * DeltaTime));
+				}
+			}
+		}
+	}
+}
+
+void AProtoPlayerCharacter::MulticastPlayBeamSlashVFX_Implementation(FVector_NetQuantizeNormal AimDir, float RadiusCm)
+{
+	if (!BeamSlashArcMesh)
+	{
+		return;
+	}
+	const float ScaleY = FMath::Clamp(RadiusCm / 72.0f, 1.4f, 3.2f);
+	BeamSlashArcMesh->SetRelativeScale3D(FVector(0.24f, ScaleY, 0.08f));
+	BeamSlashVisualRemainingSec = 0.18f;
+	BeamSlashArcMesh->SetVisibility(true);
+}
+
+bool AProtoPlayerCharacter::FireSecondaryBeamBolt(const FVector& AimDir)
+{
+	if (!HasAuthority() || bIsDead)
+	{
+		return false;
+	}
+	UWorld* World = GetWorld();
+	if (!World || !SecondaryProjectileClass)
+	{
+		return false;
+	}
+	const double Now = World->GetTimeSeconds();
+	if ((Now - LastSecondaryBoltTimeSec) < 0.32)
+	{
+		return false;
+	}
+
+	// Check & spend Mana (8 EN)
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		if (UProtoAttributeSet* Attrs = const_cast<UProtoAttributeSet*>(ASC->GetSet<UProtoAttributeSet>()))
+		{
+			if (Attrs->GetMana() < 8.0f)
+			{
+				return false;
+			}
+			Attrs->SetMana(FMath::Max(0.0f, Attrs->GetMana() - 8.0f));
+		}
+	}
+
+	LastSecondaryBoltTimeSec = Now;
+	const FVector FlatDir = AimDir.GetSafeNormal2D().IsNearlyZero() ? GetActorForwardVector().GetSafeNormal2D() : AimDir.GetSafeNormal2D();
+	SetActorRotation(FRotator(0.0, FlatDir.Rotation().Yaw, 0.0));
+
+	// Launch slightly upward (+6 deg) so 3D ProjectileMovement (GravityScale=0.35) arcs cleanly into targets
+	const FRotator LaunchRot = FRotator(4.0, FlatDir.Rotation().Yaw, 0.0);
+	const FVector MuzzleLoc = GetActorLocation() + FlatDir * 72.0f + FVector(0.0f, 0.0f, 25.0f);
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.Instigator = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	if (AProtoProjectile* Bolt = World->SpawnActor<AProtoProjectile>(SecondaryProjectileClass, MuzzleLoc, LaunchRot, SpawnParams))
+	{
+		Bolt->InitializeProjectile(this, 90.0f, EProtoDamageType::Lightning, 32.0f);
+		return true;
+	}
+	return false;
 }
 
 UAbilitySystemComponent* AProtoPlayerCharacter::GetAbilitySystemComponent() const
@@ -84,6 +232,23 @@ void AProtoPlayerCharacter::PossessedBy(AController* NewController)
 	InitialSpawnLocation = GetActorLocation();
 	InitializeAbilityActorInfo();
 	GrantDefaultPhase1Abilities();
+
+	if (HasAuthority())
+	{
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+		{
+			if (UProtoAttributeSet* Attrs = const_cast<UProtoAttributeSet*>(ASC->GetSet<UProtoAttributeSet>()))
+			{
+				Attrs->InitMaxHealth(1000.0f);
+				Attrs->InitHealth(1000.0f);
+				Attrs->InitMaxEnergyShield(200.0f);
+				Attrs->InitEnergyShield(200.0f);
+				Attrs->InitMaxMana(200.0f);
+				Attrs->InitMana(200.0f);
+				Attrs->InitArmour(120.0f);
+			}
+		}
+	}
 }
 
 void AProtoPlayerCharacter::OnRep_PlayerState()
@@ -181,7 +346,6 @@ void AProtoPlayerCharacter::AppendDamageLogLocal(const FProtoDamageLogEntry& Ent
 void AProtoPlayerCharacter::RecordDamageLog(const FProtoDamageLogEntry& Entry)
 {
 	AppendDamageLogLocal(Entry);
-	// Replicate Death Recap entry to remote owning client so client HUD is never empty
 	if (HasAuthority() && !IsLocallyControlled())
 	{
 		ClientRecordDamageLog(Entry);
@@ -191,7 +355,6 @@ void AProtoPlayerCharacter::RecordDamageLog(const FProtoDamageLogEntry& Entry)
 void AProtoPlayerCharacter::ClientRecordDamageLog_Implementation(const FProtoDamageLogEntry& Entry)
 {
 	FProtoDamageLogEntry ClientEntry = Entry;
-	// Stamp with client's local world clock so GetRecentDeathRecap(5.0s) works accurately across clock skew
 	if (const UWorld* World = GetWorld())
 	{
 		ClientEntry.TimestampSec = World->GetTimeSeconds();

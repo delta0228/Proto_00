@@ -258,9 +258,9 @@ bool FProtoPhase2LiveCombatIntegrationTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Dead enemy has replicated State.Combat.Dead tag"),
 			Enemy->GetAbilitySystemComponent()->HasMatchingGameplayTag(ProtoGameplayTags::State_Combat_Dead));
 
-		// Apply >50% damage to Boss via GAS ExecCalc -> Phase 2 + Destructible Parts + HeavyStun CC block -> Post-Stun Attack Start
+		// Apply >50% damage (750 vs 1200 HP) to Boss via GAS ExecCalc -> Phase 2 + Destructible Parts + HeavyStun CC block -> Post-Stun Attack Start
 		FProtoDamageApplyParams BossHitParams;
-		BossHitParams.PhysicalDamage = 1500.0f;
+		BossHitParams.PhysicalDamage = 750.0f;
 		BossHitParams.DamageCategory = EProtoDamageCategory::Strike;
 		BossHitParams.InstigatorActor = Player;
 		TestTrue(TEXT("GAS ExecCalc applied to Boss"),

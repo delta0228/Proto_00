@@ -305,15 +305,34 @@ def create_phase2_boss_and_projectile_bps(data_assets: dict):
     boss_cdo = unreal.get_default_object(bp_boss.generated_class())
     boss_cdo.set_editor_property("phase1_attacks", [data_assets["boss_atk"]])
     boss_cdo.set_editor_property("phase2_attacks", [data_assets["boss_atk"]])
+    boss_cdo.set_editor_property("ai_controller_class", unreal.ProtoEnemyAIController)
+    boss_cdo.set_editor_property("auto_possess_ai", unreal.AutoPossessAI.PLACED_IN_WORLD_OR_SPAWNED)
     BP_LIB.compile_blueprint(bp_boss)
     EDITOR_ASSET_LIB.save_asset(boss_path)
+
+    # Wire BP_ProtoDummySmallEnemy to AProtoEnemyAIController so all 50 drones genuinely run Swarm AI live!
+    bp_enemy = EDITOR_ASSET_LIB.load_asset("/Game/Blueprints/BP_ProtoDummySmallEnemy")
+    if bp_enemy:
+        enemy_cdo = unreal.get_default_object(bp_enemy.generated_class())
+        enemy_cdo.set_editor_property("ai_controller_class", unreal.ProtoEnemyAIController)
+        enemy_cdo.set_editor_property("auto_possess_ai", unreal.AutoPossessAI.PLACED_IN_WORLD_OR_SPAWNED)
+        BP_LIB.compile_blueprint(bp_enemy)
+        EDITOR_ASSET_LIB.save_asset("/Game/Blueprints/BP_ProtoDummySmallEnemy")
 
     # 2. BP_ProtoProjectile (Glowing cyan beam bolt)
     bp_proj, proj_path = create_or_load_blueprint("BP_ProtoProjectile", bp_dir, unreal.ProtoProjectile)
     root_p = find_bp_root_handle(bp_proj)
-    add_bp_part(bp_proj, root_p, "BeamBoltMesh", (0, 0, 0), (0.85, 0.10, 0.10), z_rot, m_cyan, "/Engine/BasicShapes/Cube.Cube")
+    add_bp_part(bp_proj, root_p, "BeamBoltMesh", (0, 0, 0), (0.85, 0.14, 0.14), z_rot, m_cyan, "/Engine/BasicShapes/Cube.Cube")
     BP_LIB.compile_blueprint(bp_proj)
     EDITOR_ASSET_LIB.save_asset(proj_path)
+
+    # Wire BP_ProtoPlayerCharacter secondary projectile class to BP_ProtoProjectile (glowing OVA cyan beam bolt!)
+    bp_hero = EDITOR_ASSET_LIB.load_asset("/Game/Blueprints/BP_ProtoPlayerCharacter")
+    if bp_hero:
+        hero_cdo = unreal.get_default_object(bp_hero.generated_class())
+        hero_cdo.set_editor_property("secondary_projectile_class", bp_proj.generated_class())
+        BP_LIB.compile_blueprint(bp_hero)
+        EDITOR_ASSET_LIB.save_asset("/Game/Blueprints/BP_ProtoPlayerCharacter")
 
     # 3. BP_ProtoTelegraphActor
     bp_tele, tele_path = create_or_load_blueprint("BP_ProtoTelegraphActor", bp_dir, unreal.ProtoTelegraphActor)
@@ -356,11 +375,23 @@ def build_phase3_hangar_sector_map(bps: dict):
     boss_arena_center = unreal.Vector(4800.0, 4800.0, 0.0)
     entrance_center = gen.grid_cell_to_world_center(1, 1)
 
-    # 2. PlayerStarts at Entrance & Boss Approach
-    ps1 = ACTOR_SUBSYS.spawn_actor_from_class(unreal.PlayerStart, entrance_center + unreal.Vector(0, 0, 92))
-    ps1.set_actor_label("PlayerStart_SectorEntrance")
-    ps2 = ACTOR_SUBSYS.spawn_actor_from_class(unreal.PlayerStart, boss_arena_center + unreal.Vector(-350, -350, 92))
-    ps2.set_actor_label("PlayerStart_BossArena")
+    # 2. Primary PlayerStart right at Boss Super Tile SW approach so live combat starts immediately!
+    ps_boss = ACTOR_SUBSYS.spawn_actor_from_class(
+        unreal.PlayerStart,
+        boss_arena_center + unreal.Vector(-380, -380, 92),
+        unreal.Rotator(roll=0.0, pitch=0.0, yaw=45.0),
+    )
+    ps_boss.set_actor_label("PlayerStart_BossArena")
+
+    # 2b. NavMeshBoundsVolume covering entire 16x16 Hangar Sector (6400x6400 cm) for live RecastNavMesh AI!
+    nav_vol = ACTOR_SUBSYS.spawn_actor_from_class(
+        unreal.NavMeshBoundsVolume,
+        unreal.Vector(3200.0, 3200.0, 200.0),
+        unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0),
+    )
+    if nav_vol:
+        nav_vol.set_actor_label("NavMeshBoundsVolume_HangarSector")
+        nav_vol.set_actor_scale3d(unreal.Vector(36.0, 36.0, 6.0))
 
     # 3. Spawn 450 cm Boss Warden in the 16x16 m Super Tile Boss Arena
     boss_actor = ACTOR_SUBSYS.spawn_actor_from_class(
@@ -458,16 +489,18 @@ def build_phase3_hangar_sector_map(bps: dict):
         )
         hero_prev.set_actor_label("Transient_HeroPreview_NotSaved")
 
-    screenshot_dir = os.path.join(unreal.Paths.project_saved_dir(), "Screenshots")
-    os.makedirs(screenshot_dir, exist_ok=True)
-    screenshot_path = os.path.abspath(os.path.join(screenshot_dir, "Phase3_HangarSector_52deg.png"))
-    unreal.AutomationLibrary.take_high_res_screenshot(1920, 1080, screenshot_path, cam, delay=1.5)
-    unreal.log(f"[Proto_00] Saved /Game/Maps/L_Phase3_HangarSector (Seed=1991, Boss+50 Stress Enemies={spawned}) -> {screenshot_path}")
+    if os.environ.get("PROTO_SKIP_MATS") != "1":
+        screenshot_dir = os.path.join(unreal.Paths.project_saved_dir(), "Screenshots")
+        os.makedirs(screenshot_dir, exist_ok=True)
+        screenshot_path = os.path.abspath(os.path.join(screenshot_dir, "Phase3_HangarSector_52deg.png"))
+        unreal.AutomationLibrary.take_high_res_screenshot(1920, 1080, screenshot_path, cam, delay=1.5)
+    unreal.log(f"[Proto_00] Saved /Game/Maps/L_Phase3_HangarSector (Seed=1991, Boss+50 Stress Enemies={spawned})")
 
 
 if __name__ == "__main__":
     mpc = EDITOR_ASSET_LIB.load_asset("/Game/Materials/Occlusion/MPC_Occlusion")
-    create_phase3_master_materials(mpc)
+    if os.environ.get("PROTO_SKIP_MATS") != "1":
+        create_phase3_master_materials(mpc)
     data_assets = create_phase2_data_assets()
     bps = create_phase2_boss_and_projectile_bps(data_assets)
     build_phase3_hangar_sector_map(bps)

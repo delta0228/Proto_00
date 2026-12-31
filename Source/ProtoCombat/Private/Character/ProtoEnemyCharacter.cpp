@@ -41,6 +41,15 @@ AProtoEnemyCharacter::AProtoEnemyCharacter()
 	PoiseComponent = CreateDefaultSubobject<UProtoPoiseComponent>(TEXT("PoiseComponent"));
 	PoiseComponent->EntityTier = EProtoPoiseEntityTier::Normal;
 
+	// Enable UE5 RVO crowd separation so orbiting/chasing drones do not clump into a single pile
+	if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+	{
+		MoveComp->bUseRVOAvoidance = true;
+		MoveComp->AvoidanceConsiderationRadius = 210.0f;
+		MoveComp->AvoidanceWeight = 0.5f;
+		MoveComp->MaxWalkSpeed = 310.0f;
+	}
+
 	RangedProjectileClass = AProtoProjectile::StaticClass();
 }
 
@@ -234,4 +243,7 @@ void AProtoEnemyCharacter::ApplyDeadVisualAndCollisionState()
 		MoveComp->StopMovementImmediately();
 		MoveComp->DisableMovement();
 	}
+	// Visual keel-over feedback directly in UE 5.9 so killed units are unmistakably down before despawn
+	const FRotator CurRot = GetActorRotation();
+	SetActorRotation(FRotator(-68.0f, CurRot.Yaw, 22.0f));
 }

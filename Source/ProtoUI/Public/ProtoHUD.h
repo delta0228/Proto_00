@@ -26,8 +26,8 @@ struct FProtoProjectedHealthSlot
 
 /**
  * Screen-projected Slate/Canvas HUD for Proto_00 (ADR: max 40 pooled healthbar slots, ZERO WidgetComponent).
- * Hosts F1 Telemetry Overlay, bottom 15% HUD safe-zone guide, 40-slot enemy healthbar pool,
- * and 5-second Death Recap overlay.
+ * Renders all in-engine UI natively inside UE 5.9: 40-slot enemy healthbar pool, top Boss Warden HP/Poise banner,
+ * bottom 15% Player Combat HUD, 5-second Death Recap, F1 Telemetry Overlay, and optional read-only bot state export.
  */
 UCLASS()
 class PROTOUI_API AProtoHUD : public AHUD
@@ -56,11 +56,16 @@ public:
 private:
 	void RefreshHealthBarPool();
 	void DrawPooledHealthBars();
+	void DrawBossBannerHUD();
+	void DrawPlayerStatusHUD();
 	void DrawDeathRecapOverlay();
+	void ExportReadOnlyBotStateIfEnabled();
 
 	TSharedPtr<SProtoTelemetryOverlay> TelemetryWidget;
 	TSharedPtr<SWidget> TelemetryViewportWrapper;
 	TArray<FProtoProjectedHealthSlot> HealthBarPool;
 	int32 ActiveHealthBarCount = 0;
 	bool bTelemetryVisible = false;
+	bool bBotTelemetryEnabled = false;
+	double LastBotExportTimeSec = -1.0;
 };

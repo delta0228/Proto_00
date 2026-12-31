@@ -417,9 +417,10 @@ FProtoDungeonLayout AProtoDungeonGenerator::GenerateHangarSector(int32 Seed)
 			BulkheadWallISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(WallOffset, 0.0f, 200.0f), FVector(0.5f, 4.5f, 4.0f)));
 			CautionTrimISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(HalfTile - 4.0f, 0.0f, 24.0f), FVector(0.08f, 4.0f, 0.48f)));
 		}
+		// 3. Camera sits SW (-X, -Y) looking NE (+X, +Y): both South(4) and West(8) camera-facing edges use 150 cm low deck rails
 		if ((Cell.ConnectivityMask & 8) == 0)
 		{
-			BulkheadWallISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(-WallOffset, 0.0f, 200.0f), FVector(0.5f, 4.5f, 4.0f)));
+			SouthRailISM->AddInstance(FTransform(FQuat::Identity, Center + FVector(-WallOffset, 0.0f, 75.0f), FVector(0.35f, 4.5f, 1.5f)));
 		}
 		if ((Cell.ConnectivityMask & 4) == 0)
 		{
