@@ -10,6 +10,7 @@
 class SProtoTelemetryOverlay;
 class SWidget;
 class UFont;
+class UTexture2D;
 
 USTRUCT()
 struct FProtoProjectedHealthSlot
@@ -72,11 +73,15 @@ private:
 	void DrawLigneText(const FString& Text, const FLinearColor& Color, float X, float Y, int32 FontSize = 11, bool bBold = false, bool bOutline = true);
 	void DrawWrappedCanvasText(const FString& Text, const FLinearColor& Color, float StartX, float StartY, float MaxWidthPx, float LineHeightPx, int32 FontSize = 11, bool bBold = false);
 	void InitializeKoreanRuntimeFont();
+	void InitializeDialoguePortraitTextures();
 	void DrawMorgueCaseNotebookOverlay();
 	void ExportReadOnlyBotStateIfEnabled();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UFont> KoreanRuntimeFont;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture2D>> DialoguePortraitTextures;
 
 	TSharedPtr<SProtoTelemetryOverlay> TelemetryWidget;
 	TSharedPtr<SWidget> TelemetryViewportWrapper;

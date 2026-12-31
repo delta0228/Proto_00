@@ -12,6 +12,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/Texture2D.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -48,6 +49,7 @@ void AProtoHUD::BeginPlay()
 
 	bBotTelemetryEnabled = FParse::Param(FCommandLine::Get(), TEXT("ProtoBotTelemetry"));
 	InitializeKoreanRuntimeFont();
+	InitializeDialoguePortraitTextures();
 
 	if (AProtoPlayerController* PC = Cast<AProtoPlayerController>(GetOwningPlayerController()))
 	{
@@ -988,6 +990,28 @@ void AProtoHUD::DrawWrappedCanvasText(
 	}
 }
 
+void AProtoHUD::InitializeDialoguePortraitTextures()
+{
+	const TCHAR* Codes[] = {
+		TEXT("VAUBAN"),
+		TEXT("TARSEM"),
+		TEXT("MARCEL"),
+		TEXT("NUL"),
+		TEXT("SERAPH"),
+		TEXT("KYLE"),
+		TEXT("HERO"),
+	};
+
+	for (const TCHAR* Code : Codes)
+	{
+		const FString AssetPath = FString::Printf(TEXT("/Game/Textures/Portraits/T_Portrait_%s.T_Portrait_%s"), Code, Code);
+		if (UTexture2D* Tex = Cast<UTexture2D>(StaticLoadObject(UTexture2D::StaticClass(), nullptr, *AssetPath)))
+		{
+			DialoguePortraitTextures.Add(Code, Tex);
+		}
+	}
+}
+
 void AProtoHUD::DrawTacticalPortraitEmblem(
 	float X,
 	float Y,
@@ -1022,49 +1046,77 @@ void AProtoHUD::DrawTacticalPortraitEmblem(
 		DrawLine(X + 3.0f, Sy, X + W - 3.0f, Sy, FLinearColor(Accent.R, Accent.G, Accent.B, 0.09f), 1.0f);
 	}
 
-	// Bold-inked Ligne Claire character bust silhouette
-	const float Cx = X + W * 0.5f;
-	const float BaseY = Y + H - 28.0f;
-	const FLinearColor JacketSlate(0.18f, 0.23f, 0.27f, 1.0f);
-	const FLinearColor SkinCel(0.84f, 0.80f, 0.75f, 1.0f);
-
-	DrawInkedRect(JacketSlate, Cx - 44.0f, BaseY - 38.0f, 88.0f, 38.0f);
-	DrawInkedRect(Accent * 0.82f, Cx - 44.0f, BaseY - 38.0f, 88.0f, 7.0f);
-
-	if (PortraitCode == TEXT("TARSEM"))
+	// Prefer high-resolution 90s OVA Ligne Claire UTexture2D portrait artwork if imported!
+	if (UTexture2D* PortraitTex = DialoguePortraitTextures.FindRef(PortraitCode))
 	{
-		DrawInkedRect(FLinearColor(0.36f, 0.28f, 0.16f, 1.0f), Cx - 17.0f, BaseY - 94.0f, 34.0f, 52.0f);
-		DrawInkedRect(Accent, Cx - 24.0f, BaseY - 82.0f, 6.0f, 22.0f);
-		DrawInkedRect(Accent, Cx + 18.0f, BaseY - 82.0f, 6.0f, 22.0f);
-		DrawRect(FLinearColor(1.0f, 0.86f, 0.30f, 1.0f), Cx - 11.0f, BaseY - 72.0f, 8.0f, 4.0f);
-		DrawRect(FLinearColor(1.0f, 0.86f, 0.30f, 1.0f), Cx + 3.0f, BaseY - 72.0f, 8.0f, 4.0f);
-	}
-	else if (PortraitCode == TEXT("SERAPH"))
-	{
-		DrawInkedRect(FLinearColor(0.24f, 0.23f, 0.20f, 1.0f), Cx - 24.0f, BaseY - 92.0f, 48.0f, 50.0f);
-		DrawInkedRect(Accent, Cx - 15.0f, BaseY - 76.0f, 9.0f, 9.0f);
-		DrawInkedRect(Accent, Cx - 4.5f, BaseY - 83.0f, 9.0f, 9.0f);
-		DrawInkedRect(Accent, Cx + 6.0f, BaseY - 76.0f, 9.0f, 9.0f);
-		DrawLine(Cx - 28.0f, BaseY - 96.0f, Cx + 28.0f, BaseY - 96.0f, Accent, 2.5f);
-	}
-	else if (PortraitCode == TEXT("NUL"))
-	{
-		DrawInkedRect(FLinearColor(0.14f, 0.28f, 0.28f, 1.0f), Cx - 26.0f, BaseY - 86.0f, 52.0f, 46.0f);
-		DrawInkedRect(Accent, Cx - 18.0f, BaseY - 70.0f, 36.0f, 11.0f);
-		DrawLine(Cx - 20.0f, BaseY - 52.0f, Cx + 20.0f, BaseY - 52.0f, Accent, 2.0f);
-	}
-	else if (PortraitCode == TEXT("KYLE"))
-	{
-		DrawInkedRect(FLinearColor(0.56f, 0.14f, 0.12f, 1.0f), Cx - 44.0f, BaseY - 40.0f, 88.0f, 40.0f);
-		DrawInkedRect(SkinCel, Cx - 20.0f, BaseY - 88.0f, 40.0f, 44.0f);
-		DrawInkedRect(FLinearColor(0.16f, 0.10f, 0.11f, 1.0f), Cx - 22.0f, BaseY - 95.0f, 44.0f, 15.0f);
-		DrawInkedRect(FLinearColor(0.96f, 0.20f, 0.16f, 1.0f), Cx - 16.0f, BaseY - 74.0f, 32.0f, 8.0f);
+		const float ImgX = X + 3.0f;
+		const float ImgY = Y + 6.0f;
+		const float ImgW = W - 6.0f;
+		const float ImgH = H - 30.0f;
+		DrawTexture(
+			PortraitTex,
+			ImgX,
+			ImgY,
+			ImgW,
+			ImgH,
+			0.0f,
+			0.0f,
+			1.0f,
+			1.0f,
+			FLinearColor::White,
+			BLEND_Opaque);
+		// Crisp Ligne Claire inner frame around portrait artwork
+		DrawLine(ImgX, ImgY, ImgX + ImgW, ImgY, InkBlack, 1.8f);
+		DrawLine(ImgX, ImgY + ImgH, ImgX + ImgW, ImgY + ImgH, InkBlack, 1.8f);
+		DrawLine(ImgX, ImgY, ImgX, ImgY + ImgH, InkBlack, 1.8f);
+		DrawLine(ImgX + ImgW, ImgY, ImgX + ImgW, ImgY + ImgH, InkBlack, 1.8f);
 	}
 	else
 	{
-		DrawInkedRect(SkinCel, Cx - 19.0f, BaseY - 88.0f, 38.0f, 44.0f);
-		DrawInkedRect(FLinearColor(0.14f, 0.17f, 0.21f, 1.0f), Cx - 21.0f, BaseY - 95.0f, 42.0f, 16.0f);
-		DrawInkedRect(Accent, Cx - 14.0f, BaseY - 73.0f, 28.0f, 6.0f);
+		// Fallback silhouette if portrait texture has not been imported yet
+		const float Cx = X + W * 0.5f;
+		const float BaseY = Y + H - 28.0f;
+		const FLinearColor JacketSlate(0.18f, 0.23f, 0.27f, 1.0f);
+		const FLinearColor SkinCel(0.84f, 0.80f, 0.75f, 1.0f);
+
+		DrawInkedRect(JacketSlate, Cx - 44.0f, BaseY - 38.0f, 88.0f, 38.0f);
+		DrawInkedRect(Accent * 0.82f, Cx - 44.0f, BaseY - 38.0f, 88.0f, 7.0f);
+
+		if (PortraitCode == TEXT("TARSEM"))
+		{
+			DrawInkedRect(FLinearColor(0.36f, 0.28f, 0.16f, 1.0f), Cx - 17.0f, BaseY - 94.0f, 34.0f, 52.0f);
+			DrawInkedRect(Accent, Cx - 24.0f, BaseY - 82.0f, 6.0f, 22.0f);
+			DrawInkedRect(Accent, Cx + 18.0f, BaseY - 82.0f, 6.0f, 22.0f);
+			DrawRect(FLinearColor(1.0f, 0.86f, 0.30f, 1.0f), Cx - 11.0f, BaseY - 72.0f, 8.0f, 4.0f);
+			DrawRect(FLinearColor(1.0f, 0.86f, 0.30f, 1.0f), Cx + 3.0f, BaseY - 72.0f, 8.0f, 4.0f);
+		}
+		else if (PortraitCode == TEXT("SERAPH"))
+		{
+			DrawInkedRect(FLinearColor(0.24f, 0.23f, 0.20f, 1.0f), Cx - 24.0f, BaseY - 92.0f, 48.0f, 50.0f);
+			DrawInkedRect(Accent, Cx - 15.0f, BaseY - 76.0f, 9.0f, 9.0f);
+			DrawInkedRect(Accent, Cx - 4.5f, BaseY - 83.0f, 9.0f, 9.0f);
+			DrawInkedRect(Accent, Cx + 6.0f, BaseY - 76.0f, 9.0f, 9.0f);
+			DrawLine(Cx - 28.0f, BaseY - 96.0f, Cx + 28.0f, BaseY - 96.0f, Accent, 2.5f);
+		}
+		else if (PortraitCode == TEXT("NUL"))
+		{
+			DrawInkedRect(FLinearColor(0.14f, 0.28f, 0.28f, 1.0f), Cx - 26.0f, BaseY - 86.0f, 52.0f, 46.0f);
+			DrawInkedRect(Accent, Cx - 18.0f, BaseY - 70.0f, 36.0f, 11.0f);
+			DrawLine(Cx - 20.0f, BaseY - 52.0f, Cx + 20.0f, BaseY - 52.0f, Accent, 2.0f);
+		}
+		else if (PortraitCode == TEXT("KYLE"))
+		{
+			DrawInkedRect(FLinearColor(0.56f, 0.14f, 0.12f, 1.0f), Cx - 44.0f, BaseY - 40.0f, 88.0f, 40.0f);
+			DrawInkedRect(SkinCel, Cx - 20.0f, BaseY - 88.0f, 40.0f, 44.0f);
+			DrawInkedRect(FLinearColor(0.16f, 0.10f, 0.11f, 1.0f), Cx - 22.0f, BaseY - 95.0f, 44.0f, 15.0f);
+			DrawInkedRect(FLinearColor(0.96f, 0.20f, 0.16f, 1.0f), Cx - 16.0f, BaseY - 74.0f, 32.0f, 8.0f);
+		}
+		else
+		{
+			DrawInkedRect(SkinCel, Cx - 19.0f, BaseY - 88.0f, 38.0f, 44.0f);
+			DrawInkedRect(FLinearColor(0.14f, 0.17f, 0.21f, 1.0f), Cx - 21.0f, BaseY - 95.0f, 42.0f, 16.0f);
+			DrawInkedRect(Accent, Cx - 14.0f, BaseY - 73.0f, 28.0f, 6.0f);
+		}
 	}
 
 	// Crisp CRT phosphor voice waveform equalizer
@@ -1232,17 +1284,17 @@ void AProtoHUD::DrawRPGDialogueOverlay()
 	const float ChoiceRowH = 30.0f;
 	const float ChoiceStepY = 35.0f;
 	const float PanelW = FMath::Min(1080.0f, W - 56.0f);
-	const float PanelH = (NumChoices > 0) ? (198.0f + NumChoices * ChoiceStepY) : 200.0f;
+	const float PanelH = (NumChoices > 0) ? (224.0f + NumChoices * ChoiceStepY) : 224.0f;
 	const float PanelX = (W - PanelW) * 0.5f;
 	const float PanelY = H - PanelH - 18.0f;
 
 	DrawLigneBox(PanelX, PanelY, PanelW, PanelH, FLinearColor(0.065f, 0.092f, 0.118f, 0.96f), Node.AccentColor, 7.0f, true);
 
-	// Left Ligne Claire Tactical Portrait Card
+	// Left Ligne Claire Tactical Portrait Card (square 1:1 artwork + equalizer strip)
 	const float PortX = PanelX + 20.0f;
-	const float PortY = PanelY + 18.0f;
-	const float PortW = 132.0f;
-	const float PortH = 148.0f;
+	const float PortY = PanelY + 14.0f;
+	const float PortW = 148.0f;
+	const float PortH = 166.0f;
 	const bool bSpeaking = !PC->IsDialogueTypewriterFinished();
 	DrawTacticalPortraitEmblem(PortX, PortY, PortW, PortH, Node.PortraitCode, Node.AccentColor, bSpeaking);
 
